@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=hoeren">
+  <link rel="stylesheet" href="./trainer.css?v=lernpfad">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
@@ -64,7 +64,10 @@
           <p class="eyebrow">Libanesisches Arabisch</p>
           <h1 id="page-title" tabindex="-1">Üben</h1>
         </div>
-        <p id="total-progress" class="pill"></p>
+        <div class="course-progress">
+          <p id="total-progress"></p>
+          <progress id="course-progress" max="5" value="0" aria-labelledby="total-progress"></progress>
+        </div>
       </div>
       <nav class="tabs" aria-label="Lernbereiche">
         <button class="tab" data-view="practice" aria-current="page">Üben</button>
@@ -74,39 +77,21 @@
       <p id="audio-status" class="status" role="status"></p>
       <section id="practice" class="practice-layout">
         <aside aria-label="Lektionen">
-          <div class="review-panel">
-            <p class="eyebrow">Wiederholen</p>
-            <h2 id="review-due"></h2>
-            <p id="review-date" class="muted"></p>
-            <button id="review-start" class="button secondary" type="button">Fällige Aufgaben üben</button>
-          </div>
           <h2 class="section-caption">Lektionen</h2>
           <div id="lessons" class="lessons"></div>
-          <label class="direction">Richtung
-            <select id="direction">
-              <option value="mixed">Beide Richtungen</option>
-              <option value="lb">Deutsch → Libanesisch</option>
-              <option value="de">Libanesisch → Deutsch</option>
-            </select>
-          </label>
           <label class="sound-toggle">
             <input id="practice-sounds" type="checkbox" checked>
             Spieltöne
           </label>
         </aside>
         <section id="round-ready" class="card round-ready" aria-labelledby="ready-title">
-          <section class="next-step" aria-labelledby="next-step-title">
-            <h2 id="next-step-title">Mein nächster Schritt</h2>
-            <p id="next-step-details"></p>
-            <button id="next-step-start" class="button primary" type="button"></button>
-          </section>
-          <p class="eyebrow">Lernrunde</p>
-          <h2 id="ready-title"></h2>
+          <p id="path-kicker" class="eyebrow">Dein Lernpfad</p>
+          <h2 id="ready-title" tabindex="-1"></h2>
           <p id="ready-details"></p>
+          <ol id="path-steps" class="path-steps" aria-label="Schritte der Lektion"></ol>
           <div class="actions training-actions">
-            <button id="start-round" class="button primary" type="button">Runde starten</button>
-            <button id="listen-start" class="button secondary" type="button">Nur hören</button>
-            <button id="dialogue-start" class="button secondary" type="button">Mini-Dialoge</button>
+            <button id="start-round" class="button primary" type="button">Weiter</button>
+            <button id="leave-replay" class="quiet-button" type="button" hidden>Zurück zum Lernpfad</button>
           </div>
         </section>
         <section id="exercise" class="card exercise" aria-labelledby="prompt" hidden>
@@ -138,10 +123,10 @@
           <button id="next" class="button icon-button primary" type="button" aria-label="Weiter" title="Weiter" hidden>
             <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-next"></use></svg>
           </button>
-          <button id="end-round" class="quiet-button" type="button">Runde beenden</button>
+          <button id="end-round" class="quiet-button" type="button">Runde pausieren</button>
         </section>
         <section id="round-summary" class="card round-summary" aria-labelledby="summary-title" hidden>
-          <p class="eyebrow">Rundenauswertung</p>
+          <p id="summary-kicker" class="eyebrow">Rundenauswertung</p>
           <h2 id="summary-title" tabindex="-1"></h2>
           <div class="scoreboard">
             <div><strong id="summary-score"></strong><span>Punkte</span></div>
@@ -151,8 +136,7 @@
           <p id="summary-details" class="muted"></p>
           <ul id="summary-results" class="summary-results"></ul>
           <div class="actions">
-            <button id="retry-round" class="button primary" type="button">Schwierige Aufgaben üben</button>
-            <button id="back-to-lessons" class="button secondary" type="button">Zu den Lektionen</button>
+            <button id="back-to-lessons" class="button primary" type="button">Weiter</button>
           </div>
         </section>
       </section>
@@ -175,6 +159,6 @@
       <p class="audio-credit">Aussprache mit synthetischer libanesischer Stimme.</p>
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=hoeren"></script>
+  <script type="module" src="./trainer.js?v=lernpfad"></script>
 </body>
 </html>

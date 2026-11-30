@@ -1,12 +1,17 @@
 export const POINTS_PER_ANSWER = 10;
 
-export function lessonItems(exercises, lesson, direction) {
-  const items = exercises.filter(({ pair }) => pair.lesson === lesson);
-  if (direction !== 'mixed') return items.filter(({ target }) => target === direction);
-  return [
-    ...items.filter(({ target }) => target === 'de'),
-    ...items.filter(({ target }) => target === 'lb'),
-  ];
+export function buildCourse(lessons, translations, listening, dialogues) {
+  return lessons.map((lesson) => {
+    const inLesson = ({ pair }) => pair.lesson === lesson.id;
+    const items = translations.filter(inLesson);
+    const phases = [
+      { id: 'lesen', label: 'Lesen', description: 'Lies die Umschrift und übersetze ins Deutsche.', items: items.filter(({ target }) => target === 'de') },
+      { id: 'hoeren', label: 'Hören', description: 'Hör zu und übersetze ins Deutsche. Die Umschrift kannst du bei Bedarf einblenden.', items: listening.filter(inLesson) },
+      { id: 'schreiben', label: 'Schreiben', description: 'Übersetze aus dem Kopf ins Libanesische.', items: items.filter(({ target }) => target === 'lb') },
+      { id: 'dialog', label: 'Mini-Dialog', description: 'Hör dein Gegenüber und antworte auf Libanesisch.', items: dialogues.filter(inLesson) },
+    ].filter(({ items }) => items.length).map((phase) => ({ ...phase, marker: `path-${lesson.id}-${phase.id}:lb` }));
+    return { ...lesson, phases };
+  });
 }
 
 export function getDueExercises(exercises, progress, cards, now = Date.now()) {
@@ -21,33 +26,34 @@ export function getDueExercises(exercises, progress, cards, now = Date.now()) {
   });
 }
 
-export function recommendRound({ due, remainingLesson, dialogues, listening, progress }) {
-  if (due.length) {
-    const items = due.slice(0, 5);
-    const count = items.length;
-    return {
-      items, title: 'Fällige Wiederholungen', button: 'Fällige Aufgaben üben',
-      description: count === 1 ? 'Eine fällige Aufgabe steht an.' : `${count} fällige Aufgaben warten auf dich.`,
-    };
+export function phaseComplete(phase, progress) {
+  return progress.get(phase.marker) === 'solved' || phase.items.every(({ id }) => progress.get(id) === 'solved');
+}
+
+export function lessonComplete(lesson, progress) {
+  return lesson.phases.every((phase) => phaseComplete(phase, progress));
+}
+
+export function nextPathAction(course, progress, due, replay) {
+  if (replay) {
+    const phase = replay.lesson.phases[replay.index];
+    return { kind: 'phase', lesson: replay.lesson, phase, items: phase.items };
   }
-  if (remainingLesson) {
-    return { ...remainingLesson, button: 'Lernrunde starten', description: `Als Nächstes: ${remainingLesson.title}.` };
+  const nextIndex = course.findIndex((lesson) => !lessonComplete(lesson, progress));
+  if (nextIndex < 0) return due.length ? { kind: 'review', items: due.slice(0, 5) } : { kind: 'done' };
+
+  const lesson = course[nextIndex];
+  const previous = course[nextIndex - 1];
+  const marker = previous && `path-review-${previous.id}:lb`;
+  const started = lesson.phases.some((phase) => phaseComplete(phase, progress) || phase.items.some(({ id }) => progress.has(id)));
+  if (due.length && marker && !progress.has(marker) && !started) {
+    return { kind: 'review', items: due.slice(0, 5), marker, lesson };
   }
-  const untriedDialogues = dialogues.filter(({ id }) => progress.get(id) !== 'solved');
-  if (untriedDialogues.length) {
-    return {
-      items: untriedDialogues, title: 'Mini-Dialoge', button: 'Mini-Dialoge starten',
-      description: 'Setze die Sätze in einem Gespräch ein.',
-    };
-  }
-  const untriedListening = listening.filter(({ id }) => progress.get(id) !== 'solved').slice(0, 5);
-  if (untriedListening.length) {
-    return {
-      items: untriedListening, title: 'Hörrunde', button: 'Hörrunde starten',
-      description: 'Übe, vertraute Wörter und Sätze am Klang zu erkennen.',
-    };
-  }
-  return { description: 'Für heute ist alles erledigt. Wenn du magst, übe eine Lektion noch einmal.' };
+
+  const phase = lesson.phases.find((item) => !phaseComplete(item, progress));
+  const unseen = phase.items.filter(({ id }) => !progress.has(id));
+  const unresolved = phase.items.filter(({ id }) => progress.get(id) !== 'solved');
+  return { kind: 'phase', lesson, phase, items: unseen.length ? unseen : unresolved, marker: phase.marker };
 }
 
 export function wordSkill(id, progress, cards) {

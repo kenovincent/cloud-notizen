@@ -1,17 +1,16 @@
 import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=runden';
-import { calculateScore, getDueExercises, lessonItems, makeRound, POINTS_PER_ANSWER, recommendRound, recordAnswer, wordSkill } from './practice.js?v=hoeren';
+import { buildCourse, calculateScore, getDueExercises, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=lernpfad';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
 const status = $('status');
 const answer = $('answer');
 const feedback = $('feedback');
-const direction = $('direction');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = { practice: 'Üben', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
-const REVIEW_ROUND_LIMIT = 8;
+const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises);
 const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
 const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
 const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
@@ -28,7 +27,7 @@ let db;
 let userId;
 let sessionVersion = 0;
 let progress = new Map();
-let lesson;
+let replay;
 let current;
 let reviewCards = new Map();
 let round;
@@ -49,10 +48,6 @@ function addProgress(exerciseId, outcome) {
 
 function isSolved(exercise) {
   return progress.get(exercise.id) === 'solved';
-}
-
-function group() {
-  return lessonItems(exercises, lesson, direction.value);
 }
 
 function learnedVocabulary() {
@@ -127,51 +122,75 @@ function showView(view, focus = false) {
   if (focus) $('page-title').focus();
 }
 
-function dueExercises() {
-  return getDueExercises(allExercises, progress, reviewCards);
+function pathAction() {
+  const due = getDueExercises(allExercises, progress, reviewCards);
+  return nextPathAction(course, progress, due, replay);
 }
 
-function recommendation(due = dueExercises()) {
-  const nextLesson = lessons.find(({ id }) => exercises.some((item) => item.pair.lesson === id && !isSolved(item)));
-  return recommendRound({
-    due,
-    remainingLesson: nextLesson && { items: lessonItems(exercises, nextLesson.id, 'mixed'), title: nextLesson.title },
-    dialogues: dialogueExercises,
-    listening: listeningExercises,
-    progress,
-  });
+function drawPathSteps(lesson, active) {
+  const list = $('path-steps');
+  list.replaceChildren();
+  list.hidden = !lesson;
+  if (!lesson) return;
+  for (const [index, phase] of lesson.phases.entries()) {
+    const item = document.createElement('li');
+    const done = replay ? index < replay.index : phaseComplete(phase, progress);
+    item.textContent = phase.label;
+    if (done) {
+      item.dataset.state = 'done';
+      item.setAttribute('aria-label', `${phase.label}, abgeschlossen`);
+    }
+    if (phase === active) item.setAttribute('aria-current', 'step');
+    list.append(item);
+  }
 }
 
 function drawProgress() {
-  $('total-progress').textContent = `${exercises.filter(isSolved).length} von ${exercises.length} gelöst`;
-  const selectedLesson = lessons.find(({ id }) => id === lesson);
-  $('ready-title').textContent = selectedLesson.title;
-  $('ready-details').textContent = `${group().length} Aufgaben. Übersetze aus dem Kopf und wiederhole schwierige Aufgaben am Ende der Runde.`;
+  const completed = course.filter((lesson) => lessonComplete(lesson, progress));
+  const nextLesson = course.find((lesson) => !completed.includes(lesson));
+  const action = pathAction();
   const running = Boolean(current);
-  direction.disabled = running;
+  const { lesson, phase, items, kind } = action;
+  $('total-progress').textContent = `${completed.length} von ${course.length} Lektionen abgeschlossen`;
+  $('course-progress').max = course.length;
+  $('course-progress').value = completed.length;
+  $('path-kicker').textContent = replay ? 'Lektion wiederholen' : 'Dein Lernpfad';
+  $('start-round').hidden = kind === 'done';
   $('start-round').disabled = running;
-  const due = dueExercises();
-  const recommended = recommendation(due);
-  $('next-step-details').textContent = recommended.description;
-  $('next-step-start').textContent = recommended.button ?? '';
-  $('next-step-start').hidden = !recommended.items;
-  $('next-step-start').disabled = running;
-  $('review-due').textContent = due.length === 1 ? '1 Aufgabe fällig' : `${due.length} Aufgaben fällig`;
-  const nextDate = [...reviewCards.values()]
-    .map(({ due_at }) => Date.parse(due_at))
-    .filter((time) => time > Date.now())
-    .sort((a, b) => a - b)[0];
-  const format = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-  $('review-date').textContent = due.length ? 'Wiederhole bis zu acht fällige Aufgaben pro Runde.'
-    : nextDate ? `Nächste Wiederholung am ${format.format(nextDate)}.` : 'Nach der ersten Runde erscheint hier dein Wiederholungsplan.';
-  $('review-start').disabled = running || !due.length;
+  $('leave-replay').hidden = !replay;
+  if (kind === 'phase') {
+    const index = lesson.phases.indexOf(phase);
+    $('ready-title').textContent = lesson.title;
+    $('ready-details').textContent = `Schritt ${index + 1} von ${lesson.phases.length}. ${phase.description}`;
+    $('start-round').textContent = replay && index === 0 ? 'Wiederholung starten' : `${phase.label} starten`;
+  } else if (kind === 'review') {
+    $('ready-title').textContent = 'Fällige Wiederholungen';
+    $('ready-details').textContent = lesson
+      ? `${items.length} fällige Aufgaben, bevor es mit „${lesson.title}“ weitergeht.`
+      : `${items.length} fällige Aufgaben aus den abgeschlossenen Lektionen.`;
+    $('start-round').textContent = 'Wiederholung starten';
+  } else {
+    $('ready-title').textContent = 'Kurs abgeschlossen';
+    const nextDate = [...reviewCards.values()].map(({ due_at }) => Date.parse(due_at))
+      .filter((time) => time > Date.now()).sort((a, b) => a - b)[0];
+    const format = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+    $('ready-details').textContent = nextDate ? `Nächste fällige Wiederholung am ${format.format(nextDate)}.`
+      : 'Wähle links eine abgeschlossene Lektion, um sie noch einmal zu üben.';
+  }
+  drawPathSteps(kind === 'phase' ? lesson : undefined, phase);
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
+
   for (const button of $('lessons').children) {
-    const id = button.dataset.lesson;
-    const lessonExercises = exercises.filter((exercise) => exercise.pair.lesson === id);
-    button.setAttribute('aria-pressed', String(id === lesson));
-    button.disabled = running;
-    button.lastElementChild.textContent = `${lessonExercises.filter(isSolved).length} / ${lessonExercises.length}`;
+    const module = course.find(({ id }) => id === button.dataset.lesson);
+    const done = completed.includes(module);
+    const active = module === nextLesson;
+    const selected = replay ? module === replay.lesson : active;
+    const count = module.phases.filter((phase) => phaseComplete(phase, progress)).length;
+    button.dataset.state = done ? 'done' : active ? 'active' : 'locked';
+    button.setAttribute('aria-pressed', String(selected));
+    button.disabled = running || (!done && !active);
+    button.title = done ? 'Lektion wiederholen' : '';
+    button.lastElementChild.textContent = done ? 'Abgeschlossen' : active ? `${count}/${module.phases.length} Schritte` : 'Kommt danach';
   }
 }
 
@@ -273,9 +292,10 @@ function showReady() {
   drawProgress();
 }
 
-function startRound(items, title) {
-  if (pending || current || !items.length) return;
-  round = makeRound(crypto.randomUUID(), items, title);
+function startRound(action) {
+  if (pending || current || !action.items?.length) return;
+  const title = action.kind === 'review' ? 'Fällige Wiederholungen' : `${action.lesson.title} · ${action.phase.label}`;
+  round = { ...makeRound(crypto.randomUUID(), action.items, title), action, complete: false };
   $('round-summary').hidden = true;
   $('round-ready').hidden = true;
   $('exercise').hidden = false;
@@ -290,6 +310,10 @@ function endRound() {
   pronunciation.stop();
   $('exercise').hidden = true;
   $('round-summary').hidden = false;
+  const completedLesson = round.complete && round.action.kind === 'phase'
+    && (replay ? replay.index === replay.lesson.phases.length - 1 : lessonComplete(round.action.lesson, progress));
+  $('summary-kicker').textContent = completedLesson ? (replay ? 'Lektion wiederholt' : 'Lektion abgeschlossen')
+    : round.complete ? 'Schritt abgeschlossen' : 'Runde pausiert';
   $('summary-title').textContent = round.title;
   $('summary-score').textContent = `${points} / ${round.items.length * POINTS_PER_ANSWER}`;
   $('summary-correct').textContent = correctCount;
@@ -316,20 +340,48 @@ function endRound() {
     row.append(prompt, mark, detail);
     list.append(row);
   }
-  $('retry-round').hidden = !difficult.length;
-  $('retry-round').onclick = () => startRound(difficult.map(({ exercise }) => exercise), 'Schwierige Aufgaben');
+  $('back-to-lessons').textContent = round.complete ? 'Weiter' : 'Zur Übersicht';
   drawProgress();
   $('summary-title').focus();
 }
 
-function advance() {
+async function saveSolved(id) {
+  if (progress.get(id) === 'solved') return;
+  const { error } = await db.from('language_progress').upsert({
+    owner_id: userId, exercise_id: id, outcome: 'solved',
+  }, { onConflict: 'owner_id,exercise_id,outcome', ignoreDuplicates: true });
+  if (error) throw error;
+}
+
+async function advance() {
   if (pending || !round || !finished) return;
-  round.index++;
-  if (round.index === round.queue.length) {
+  if (round.index + 1 < round.queue.length) {
+    round.index++;
+    drawExercise(true);
+    return;
+  }
+
+  const version = sessionVersion;
+  const { marker } = round.action;
+  pending = true;
+  $('next').disabled = true;
+  $('end-round').disabled = true;
+  try {
+    if (marker) await saveSolved(marker);
+    if (version !== sessionVersion) return;
+    if (marker) addProgress(marker, 'solved');
+    round.complete = true;
     tone('complete');
     endRound();
-  } else {
-    drawExercise(true);
+  } catch {
+    if (version === sessionVersion) {
+      feedback.dataset.result = 'error';
+      feedback.textContent = 'Der Abschluss konnte nicht gespeichert werden. Versuch es erneut.';
+    }
+  } finally {
+    pending = false;
+    $('next').disabled = false;
+    $('end-round').disabled = false;
   }
 }
 
@@ -423,10 +475,7 @@ async function syncProgress(account, version, initial = false) {
     for (const row of saved.data) addProgress(row.exercise_id, row.outcome);
     reviewCards = new Map(reviews.data.map((card) => [card.exercise_id, card]));
     if (initial || $('learn').hidden) {
-      lesson = lessons.find(({ id }) => exercises.some(
-        (exercise) => exercise.pair.lesson === id && !isSolved(exercise)
-      ))?.id ?? lessons[0].id;
-      direction.value = 'mixed';
+      replay = undefined;
       $('vocab-search').value = '';
       showView('practice');
       showReady();
@@ -442,16 +491,17 @@ async function syncProgress(account, version, initial = false) {
 }
 
 function buildInterface() {
-  for (const { id, title } of lessons) {
+  for (const lesson of course) {
     const button = document.createElement('button');
     const name = document.createElement('span');
     button.className = 'lesson';
-    button.dataset.lesson = id;
-    name.textContent = title;
+    button.dataset.lesson = lesson.id;
+    name.textContent = lesson.title;
     button.append(name, document.createElement('span'));
     button.onclick = () => {
-      lesson = id;
+      replay = lessonComplete(lesson, progress) ? { lesson, index: 0 } : undefined;
       showReady();
+      $('ready-title').focus();
     };
     $('lessons').append(button);
   }
@@ -485,22 +535,21 @@ function buildInterface() {
     $('rules').append(card);
   }
   for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view, true);
-  direction.onchange = drawProgress;
-  $('start-round').onclick = () => startRound(group(), lessons.find(({ id }) => id === lesson).title);
-  $('listen-start').onclick = () => {
-    const items = listeningExercises.filter(({ pair }) => pair.lesson === lesson);
-    startRound(items, `Hörrunde · ${lessons.find(({ id }) => id === lesson).title}`);
-  };
-  $('dialogue-start').onclick = () => startRound(dialogueExercises, 'Mini-Dialoge');
-  $('next-step-start').onclick = () => {
-    const { items, title } = recommendation();
-    if (items) startRound(items, title);
-  };
-  $('review-start').onclick = () => {
-    startRound(dueExercises().slice(0, REVIEW_ROUND_LIMIT), 'Fällige Wiederholungen');
+  $('start-round').onclick = () => startRound(pathAction());
+  $('leave-replay').onclick = () => {
+    replay = undefined;
+    showReady();
+    $('ready-title').focus();
   };
   $('end-round').onclick = () => { if (!pending) endRound(); };
-  $('back-to-lessons').onclick = () => { showReady(); $('start-round').focus(); };
+  $('back-to-lessons').onclick = () => {
+    if (replay && round.complete) {
+      replay.index++;
+      if (replay.index === replay.lesson.phases.length) replay = undefined;
+    }
+    showReady();
+    $('ready-title').focus();
+  };
   $('vocab-search').oninput = drawReferences;
   $('answer-form').onsubmit = (event) => {
     event.preventDefault();
@@ -559,6 +608,7 @@ async function start() {
     reviewCards = new Map();
     current = undefined;
     round = undefined;
+    replay = undefined;
     $('signin').hidden = Boolean(account);
     $('learn').hidden = true;
     $('logout').hidden = !account;

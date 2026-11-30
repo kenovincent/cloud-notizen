@@ -61,7 +61,6 @@ button:disabled { opacity: .55; cursor: default; }
 .lesson { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; min-height: 48px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); text-align: left; }
 .lesson[aria-pressed="true"] { background: #e5eee2; border-color: #779c8a; font-weight: 700; }
 .lesson span:last-child { color: var(--muted); font-size: .8rem; white-space: nowrap; }
-.direction { margin-top: 20px; }
 .exercise-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--muted); font-size: .83rem; }
 progress { appearance: none; height: 7px; width: 100%; display: block; background: #e5eee2; border-radius: 10px; border: 0; overflow: hidden; }
 progress::-webkit-progress-bar { background: #e5eee2; }
@@ -100,20 +99,9 @@ summary { font-weight: 720; cursor: pointer; }
   .lessons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .lesson { flex-direction: column; align-items: start; justify-content: space-between; font-size: .84rem; padding: 8px; }
   .header-content { min-height: 64px; }
-  .direction { margin-top: 12px; }
   .tabs { margin-block: 17px 22px; }
 }
 
-.review-panel {
-  margin-bottom: 22px;
-  padding: 15px;
-  border: 1px solid #d9cfad;
-  border-radius: 14px;
-  background: #f9efd6;
-}
-.review-panel h2 { font-size: 1.12rem; margin-bottom: 4px; }
-.review-panel .muted { font-size: .88rem; }
-.review-panel .button { margin-top: 10px; font-size: .87rem; }
 .sound-toggle { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .sound-toggle input { margin: 0; min-height: 0; width: 18px; height: 18px; accent-color: var(--green); }
 .round-ready {
@@ -150,22 +138,6 @@ summary { font-weight: 720; cursor: pointer; }
   .points-chip.pop { animation: points-pop 300ms ease-out; }
   .feedback[data-result="wrong"] { animation: nudge 180ms ease-out; }
 }
-@media (max-width: 670px) {
-  .review-panel { margin-bottom: 13px; }
-  .review-panel .button { min-height: 44px; }
-}
-
-.next-step {
-  margin-bottom: 24px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid #d9cfad;
-}
-.next-step h2 {
-  font: 750 1.25rem / 1.2 system-ui, sans-serif;
-  letter-spacing: -.015em;
-  margin: 0 0 8px;
-}
-.next-step .button { margin-top: 12px; }
 .training-actions .button { margin-top: 0; }
 .transcript-button { margin-top: 10px; }
 .transcript {
@@ -194,3 +166,22 @@ summary { font-weight: 720; cursor: pointer; }
 }
 .word-skills [data-level="Gefestigt"] { background: #e5eee2; color: var(--deep); }
 .word-skills [data-level="Wiederholen"] { background: #f6e4b5; color: #67480b; }
+
+.course-progress { min-width: min(100%, 245px); color: var(--muted); }
+.course-progress p { margin: 0 0 6px; font-size: .9rem; font-weight: 720; }
+.course-progress progress { height: 6px; }
+.lesson { flex-direction: column; align-items: flex-start; gap: 3px; }
+.lesson[data-state="done"] span:last-child { color: var(--green); font-weight: 700; }
+.lesson[data-state="done"] span:last-child::before { content: "✓ "; }
+.lesson[data-state="locked"] { background: transparent; }
+.path-steps { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 20px 0; list-style: none; }
+.path-steps li { padding: 6px 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; font-size: .88rem; }
+.path-steps [data-state="done"] { color: var(--green); background: #e5eee2; }
+.path-steps [data-state="done"]::before { content: "✓ "; }
+.path-steps [aria-current="step"] { color: var(--deep); border-color: #779c8a; font-weight: 750; }
+#leave-replay { margin: 0; }
+@media (max-width: 670px) {
+  .practice-layout aside { grid-row: 2; }
+  .lessons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lesson { padding: 9px; }
+}
