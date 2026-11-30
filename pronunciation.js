@@ -26,6 +26,13 @@ const cues = {
   "ma": [23.6871, 0.404],
 };
 
+const effects = {
+  correct: [523, 659],
+  wrong: [330, 262],
+  reveal: [392],
+  complete: [523, 659, 784],
+};
+
 export function createPronunciation(showStatus) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   let context;
@@ -53,7 +60,7 @@ export function createPronunciation(showStatus) {
         buffer = await context.decodeAudioData(await response.arrayBuffer());
       }
       if (!pending || context.state !== 'running') return;
-      const [offset, duration] = pending;
+      const { cue: [offset, duration], delay } = pending;
       const clip = context.createBufferSource();
       clip.buffer = buffer;
       clip.connect(context.destination);
@@ -61,7 +68,7 @@ export function createPronunciation(showStatus) {
         clip.disconnect();
         if (source === clip) source = undefined;
       };
-      clip.start(0, offset, duration);
+      clip.start(context.currentTime + delay, offset, duration);
       pending = undefined;
       source = clip;
       showStatus('');
@@ -91,10 +98,10 @@ export function createPronunciation(showStatus) {
     }
   }
 
-  function play(id) {
+  function play(id, delay = 0) {
     stop();
-    pending = cues[id];
-    if (!pending) return;
+    if (!cues[id]) return;
+    pending = { cue: cues[id], delay };
     if (!AudioContext) {
       showStatus('Audio ist in diesem Browser gerade nicht verfügbar.');
     } else if (context?.state !== 'running') {
@@ -104,5 +111,23 @@ export function createPronunciation(showStatus) {
     }
   }
 
-  return { play, stop, unlock };
+  function effect(name) {
+    if (context?.state !== 'running') return;
+    for (const [index, frequency] of effects[name].entries()) {
+      const start = context.currentTime + index * .08;
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      tone.type = 'sine';
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(.001, start);
+      volume.gain.linearRampToValueAtTime(.075, start + .018);
+      volume.gain.exponentialRampToValueAtTime(.001, start + .105);
+      tone.connect(volume).connect(context.destination);
+      tone.start(start);
+      tone.stop(start + .115);
+      tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+    }
+  }
+
+  return { play, stop, unlock, effect };
 }

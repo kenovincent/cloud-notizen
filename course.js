@@ -1,6 +1,8 @@
 export const lessons = [
   { id: 'greetings', title: 'Begrüßen' },
+  { id: 'intro-words', title: 'Wörter zur Person' },
   { id: 'intro', title: 'Sich vorstellen' },
+  { id: 'cafe-words', title: 'Wörter im Café' },
   { id: 'cafe', title: 'Im Café' },
 ];
 
@@ -70,6 +72,18 @@ export const pairs = [
   { id: 'want-water', lesson: 'cafe', de: 'Ich möchte Wasser.', lb: 'Baddi mayy.', lbAlt: ['Badde mayy', 'Baddi may', 'Badde may', 'Baddi mai', 'Badde mai'], deAlt: ['Ich will Wasser', 'Ich hätte gern Wasser', 'Ich hätte gerne Wasser'], words: ['baddi', 'mayy'], rules: ['want'] },
   { id: 'want-coffee', lesson: 'cafe', de: 'Ich möchte einen Kaffee.', lb: 'Baddi ahwe.', lbAlt: ['Badde ahwe', 'Baddi kahwe', 'Badde kahwe'], deAlt: ['Ich möchte Kaffee', 'Ich will Kaffee', 'Ich will einen Kaffee', 'Ich hätte gern einen Kaffee', 'Ich hätte gerne einen Kaffee', 'Ich hätte gern Kaffee', 'Ich hätte gerne Kaffee'], words: ['baddi', 'ahwe'], rules: ['want'] },
   { id: 'no-tea', lesson: 'cafe', de: 'Ich möchte keinen Tee.', lb: 'Ma baddi schay.', lbAlt: ['Ma badde schay', 'Ma baddi schai', 'Ma badde schai'], deAlt: ['Ich will keinen Tee', 'Ich möchte nicht Tee'], words: ['ma', 'baddi', 'schay'], rules: ['want', 'negation'] },
+  { id: 'word-schu', lesson: 'intro-words', de: 'Was?', lb: 'Schu?', lbAlt: ['Schoo'], clip: 'schu', words: ['schu'] },
+  { id: 'word-esmak', lesson: 'intro-words', de: 'Dein Name', lb: 'Esmak', lbAlt: ['Ismak'], context: 'Du sprichst mit einem Mann.', clip: 'esmak', words: ['esmak'], rules: ['possession'] },
+  { id: 'word-esmi', lesson: 'intro-words', de: 'Mein Name', lb: 'Esmi', lbAlt: ['Ismi', 'Esme'], clip: 'esmi', words: ['esmi'], rules: ['possession'] },
+  { id: 'word-ana', lesson: 'intro-words', de: 'Ich', lb: 'Ana', clip: 'ana', words: ['ana'] },
+  { id: 'word-men', lesson: 'intro-words', de: 'Aus', lb: 'Men', deAlt: ['Von'], lbAlt: ['Min'], context: 'Du gibst die Herkunft an.', clip: 'men', words: ['men'], rules: ['origin'] },
+  { id: 'word-wen', lesson: 'intro-words', de: 'Wo?', lb: 'Wen?', lbAlt: ['Wein'], clip: 'wen', words: ['wen'] },
+  { id: 'word-enta', lesson: 'intro-words', de: 'Du', lb: 'Enta', lbAlt: ['Inta'], context: 'Du sprichst mit einem Mann.', clip: 'enta', words: ['enta'] },
+  { id: 'word-almanya', lesson: 'intro-words', de: 'Deutschland', lb: 'Almanya', lbAlt: ['Almania'], clip: 'almanya', words: ['almanya'] },
+  { id: 'word-ahwe', lesson: 'cafe-words', de: 'Kaffee', lb: 'Ahwe', deAlt: ['Der Kaffee'], lbAlt: ['Kahwe'], clip: 'ahwe', words: ['ahwe'] },
+  { id: 'word-schay', lesson: 'cafe-words', de: 'Tee', lb: 'Schay', deAlt: ['Der Tee'], lbAlt: ['Schai'], clip: 'schay', words: ['schay'] },
+  { id: 'word-baddi', lesson: 'cafe-words', de: 'Ich möchte', lb: 'Baddi', deAlt: ['Ich will', 'Ich hätte gern', 'Ich hätte gerne'], lbAlt: ['Badde'], clip: 'baddi', words: ['baddi'], rules: ['want'] },
+  { id: 'word-ma', lesson: 'cafe-words', de: 'Nicht', lb: 'Ma', context: 'Die Verneinung vor „baddi“.', clip: 'ma', words: ['ma'], rules: ['negation'] },
 ];
 
 export const exercises = pairs.flatMap((pair) => ['lb', 'de'].map((target) => ({

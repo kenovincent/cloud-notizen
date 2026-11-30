@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=icons">
+  <link rel="stylesheet" href="./trainer.css?v=runden">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
@@ -22,10 +22,6 @@
     </symbol>
     <symbol id="icon-check" viewBox="0 0 24 24">
       <path d="m5 12 4 4L19 6"/>
-    </symbol>
-    <symbol id="icon-eye" viewBox="0 0 24 24">
-      <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/>
-      <circle cx="12" cy="12" r="2.5"/>
     </symbol>
     <symbol id="icon-next" viewBox="0 0 24 24">
       <path d="M4 12h15m-6-6 6 6-6 6"/>
@@ -78,6 +74,12 @@
       <p id="audio-status" class="status" role="status"></p>
       <section id="practice" class="practice-layout">
         <aside aria-label="Lektionen">
+          <div class="review-panel">
+            <p class="eyebrow">Wiederholen</p>
+            <h2 id="review-due"></h2>
+            <p id="review-date" class="muted"></p>
+            <button id="review-start" class="button secondary" type="button">Fällige Aufgaben üben</button>
+          </div>
           <h2 class="section-caption">Lektionen</h2>
           <div id="lessons" class="lessons"></div>
           <label class="direction">Richtung
@@ -87,15 +89,30 @@
               <option value="de">Libanesisch → Deutsch</option>
             </select>
           </label>
+          <label class="sound-toggle">
+            <input id="practice-sounds" type="checkbox" checked>
+            Spieltöne
+          </label>
         </aside>
-        <section class="card exercise" aria-labelledby="prompt">
+        <section id="round-ready" class="card round-ready" aria-labelledby="ready-title">
+          <p class="eyebrow">Lernrunde</p>
+          <h2 id="ready-title"></h2>
+          <p id="ready-details"></p>
+          <button id="start-round" class="button primary" type="button">Runde starten</button>
+        </section>
+        <section id="exercise" class="card exercise" aria-labelledby="prompt" hidden>
+          <div class="round-strip">
+            <span id="round-title"></span>
+            <span id="round-points" class="points-chip"></span>
+          </div>
           <div class="exercise-meta"><span id="translation-direction" class="eyebrow"></span><span id="position"></span></div>
-          <progress id="lesson-progress" aria-label="Abgeschlossene Aufgaben in dieser Auswahl"></progress>
+          <progress id="lesson-progress" aria-label="Aufgaben in dieser Runde"></progress>
           <h2 id="prompt" tabindex="-1"></h2>
           <p id="context" class="muted"></p>
           <button id="listen" class="button icon-button secondary" type="button" aria-label="Anhören" title="Anhören" hidden>
             <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-volume"></use></svg>
           </button>
+          <span id="new-words" class="new-words" hidden>Neu · Aussprache anhören</span>
           <form id="answer-form">
             <label for="answer">Deine Übersetzung</label>
             <input id="answer" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" required>
@@ -103,15 +120,29 @@
               <button id="check" class="button icon-button primary" type="submit" aria-label="Prüfen" title="Prüfen">
                 <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg>
               </button>
-              <button id="reveal" class="button icon-button secondary" type="button" aria-label="Lösung zeigen" title="Lösung zeigen">
-                <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-eye"></use></svg>
-              </button>
+              <button id="reveal" class="button secondary" type="button">Lösung zeigen</button>
             </div>
           </form>
           <p id="feedback" class="feedback" role="status"></p>
           <button id="next" class="button icon-button primary" type="button" aria-label="Weiter" title="Weiter" hidden>
             <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-next"></use></svg>
           </button>
+          <button id="end-round" class="quiet-button" type="button">Runde beenden</button>
+        </section>
+        <section id="round-summary" class="card round-summary" aria-labelledby="summary-title" hidden>
+          <p class="eyebrow">Rundenauswertung</p>
+          <h2 id="summary-title" tabindex="-1"></h2>
+          <div class="scoreboard">
+            <div><strong id="summary-score"></strong><span>Punkte</span></div>
+            <div><strong id="summary-correct"></strong><span>Beim ersten Versuch richtig</span></div>
+            <div><strong id="summary-practice"></strong><span>Mit Fehler oder Hilfe</span></div>
+          </div>
+          <p id="summary-details" class="muted"></p>
+          <ul id="summary-results" class="summary-results"></ul>
+          <div class="actions">
+            <button id="retry-round" class="button primary" type="button">Schwierige Aufgaben üben</button>
+            <button id="back-to-lessons" class="button secondary" type="button">Zu den Lektionen</button>
+          </div>
         </section>
       </section>
       <section id="vocabulary" class="reference" hidden>
@@ -133,6 +164,6 @@
       <p class="audio-credit">Aussprache mit synthetischer libanesischer Stimme.</p>
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=icons"></script>
+  <script type="module" src="./trainer.js?v=runden"></script>
 </body>
 </html>
