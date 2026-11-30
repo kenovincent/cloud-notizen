@@ -14,10 +14,48 @@ export function getDueExercises(exercises, progress, cards, now = Date.now()) {
     const card = cards.get(id);
     return card ? Date.parse(card.due_at) <= now : progress.has(id);
   }).sort((first, second) => {
+    const stageDifference = (cards.get(first.id)?.stage ?? 0) - (cards.get(second.id)?.stage ?? 0);
     const a = Date.parse(cards.get(first.id)?.due_at) || 0;
     const b = Date.parse(cards.get(second.id)?.due_at) || 0;
-    return a - b;
+    return stageDifference || a - b;
   });
+}
+
+export function recommendRound({ due, remainingLesson, dialogues, listening, progress }) {
+  if (due.length) {
+    const items = due.slice(0, 5);
+    const count = items.length;
+    return {
+      items, title: 'Fällige Wiederholungen', button: 'Fällige Aufgaben üben',
+      description: count === 1 ? 'Eine fällige Aufgabe steht an.' : `${count} fällige Aufgaben warten auf dich.`,
+    };
+  }
+  if (remainingLesson) {
+    return { ...remainingLesson, button: 'Lernrunde starten', description: `Als Nächstes: ${remainingLesson.title}.` };
+  }
+  const untriedDialogues = dialogues.filter(({ id }) => progress.get(id) !== 'solved');
+  if (untriedDialogues.length) {
+    return {
+      items: untriedDialogues, title: 'Mini-Dialoge', button: 'Mini-Dialoge starten',
+      description: 'Setze die Sätze in einem Gespräch ein.',
+    };
+  }
+  const untriedListening = listening.filter(({ id }) => progress.get(id) !== 'solved').slice(0, 5);
+  if (untriedListening.length) {
+    return {
+      items: untriedListening, title: 'Hörrunde', button: 'Hörrunde starten',
+      description: 'Übe, vertraute Wörter und Sätze am Klang zu erkennen.',
+    };
+  }
+  return { description: 'Für heute ist alles erledigt. Wenn du magst, übe eine Lektion noch einmal.' };
+}
+
+export function wordSkill(id, progress, cards) {
+  const card = cards.get(id);
+  if (card?.stage >= 3) return 'Gefestigt';
+  if (card?.stage === 0 || progress.get(id) === 'revealed') return 'Wiederholen';
+  if (card || progress.get(id) === 'solved') return 'Geübt';
+  return 'Offen';
 }
 
 export function makeRound(id, items, title) {

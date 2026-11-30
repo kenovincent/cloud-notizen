@@ -1,7 +1,7 @@
-import { exercises, isCorrect, lessons, normalize, rules, words } from './course.js?v=runden';
+import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=runden';
-import { calculateScore, getDueExercises, lessonItems, makeRound, POINTS_PER_ANSWER, recordAnswer } from './practice.js';
+import { calculateScore, getDueExercises, lessonItems, makeRound, POINTS_PER_ANSWER, recommendRound, recordAnswer, wordSkill } from './practice.js?v=hoeren';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -12,6 +12,7 @@ const direction = $('direction');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = { practice: 'Üben', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
 const REVIEW_ROUND_LIMIT = 8;
+const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
 const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
 const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
 const ruleClips = {
@@ -32,7 +33,7 @@ let current;
 let reviewCards = new Map();
 let round;
 let firstWrong;
-let heardSolution = false;
+let usedHelp = false;
 let newMaterial = false;
 let finished = false;
 let pending = false;
@@ -55,21 +56,35 @@ function group() {
 }
 
 function learnedVocabulary() {
-  return new Set(exercises.filter(({ id }) => progress.has(id)).flatMap(({ pair }) => pair.words));
+  return new Set(allExercises.filter(({ id }) => progress.has(id)).flatMap(({ pair }) => pair.words));
+}
+
+function playbackClip() {
+  if (current.mode === 'dialogue' && !finished) return current.scene.clip;
+  return current.pair.clip ?? current.pair.id;
 }
 
 function updateExerciseAudio(autoplay = false, delay = 0) {
-  const hasLebanese = current && (current.target === 'de' || finished);
+  const hasLebanese = current && (current.target === 'de' || current.mode === 'dialogue' || finished);
   $('listen').hidden = !current || (!hasLebanese && !newMaterial);
   $('new-words').hidden = !current || !newMaterial || finished;
-  if (autoplay && hasLebanese) pronunciation.play(current.pair.clip ?? current.pair.id, delay);
+  const audioLabel = current?.mode === 'dialogue' && finished ? 'Antwort anhören' : 'Anhören';
+  $('listen').title = audioLabel;
+  $('listen').setAttribute('aria-label', audioLabel);
+  if (autoplay && hasLebanese) pronunciation.play(playbackClip(), delay);
   else if (!hasLebanese) pronunciation.stop();
 }
 
 function playExercise() {
   if (!current || pending) return;
-  if (current.target === 'lb' && !finished) heardSolution = true;
-  pronunciation.play(current.pair.clip ?? current.pair.id);
+  if (!current.mode && current.target === 'lb' && !finished) usedHelp = true;
+  pronunciation.play(playbackClip());
+}
+
+function showTranscript() {
+  $('exercise-transcript').textContent = current.scene?.spoken ?? current.pair.lb;
+  $('exercise-transcript').hidden = false;
+  $('show-transcript').hidden = true;
 }
 
 function listenButton(label, clip) {
@@ -112,6 +127,21 @@ function showView(view, focus = false) {
   if (focus) $('page-title').focus();
 }
 
+function dueExercises() {
+  return getDueExercises(allExercises, progress, reviewCards);
+}
+
+function recommendation(due = dueExercises()) {
+  const nextLesson = lessons.find(({ id }) => exercises.some((item) => item.pair.lesson === id && !isSolved(item)));
+  return recommendRound({
+    due,
+    remainingLesson: nextLesson && { items: lessonItems(exercises, nextLesson.id, 'mixed'), title: nextLesson.title },
+    dialogues: dialogueExercises,
+    listening: listeningExercises,
+    progress,
+  });
+}
+
 function drawProgress() {
   $('total-progress').textContent = `${exercises.filter(isSolved).length} von ${exercises.length} gelöst`;
   const selectedLesson = lessons.find(({ id }) => id === lesson);
@@ -120,7 +150,12 @@ function drawProgress() {
   const running = Boolean(current);
   direction.disabled = running;
   $('start-round').disabled = running;
-  const due = getDueExercises(exercises, progress, reviewCards);
+  const due = dueExercises();
+  const recommended = recommendation(due);
+  $('next-step-details').textContent = recommended.description;
+  $('next-step-start').textContent = recommended.button ?? '';
+  $('next-step-start').hidden = !recommended.items;
+  $('next-step-start').disabled = running;
   $('review-due').textContent = due.length === 1 ? '1 Aufgabe fällig' : `${due.length} Aufgaben fällig`;
   const nextDate = [...reviewCards.values()]
     .map(({ due_at }) => Date.parse(due_at))
@@ -153,10 +188,22 @@ function drawReferences() {
     const item = document.createElement('div');
     const term = document.createElement('dt');
     const definition = document.createElement('dd');
+    const skills = document.createElement('ul');
     item.className = 'word';
     term.textContent = lb;
     definition.textContent = de;
+    skills.className = 'word-skills';
+    skills.setAttribute('aria-label', 'Lernfortschritt');
+    const pairId = vocabularyPairs.get(key);
+    for (const [label, id] of [['Lesen', `${pairId}:de`], ['Hören', `listen-${pairId}:de`], ['Schreiben', `${pairId}:lb`]]) {
+      const entry = document.createElement('li');
+      const level = wordSkill(id, progress, reviewCards);
+      entry.dataset.level = level;
+      entry.textContent = `${label} · ${level}`;
+      skills.append(entry);
+    }
     definition.append(listenButton(lb.split(' / ')[0], wordClips[key] ?? key));
+    definition.append(skills);
     item.append(term, definition);
     list.append(item);
   }
@@ -164,7 +211,7 @@ function drawReferences() {
   empty.hidden = matches.length > 0;
   empty.textContent = learnedWords.size ? 'Keine passenden Vokabeln gefunden.' : 'Hier erscheinen deine ersten Vokabeln, sobald du eine Aufgabe löst oder die Lösung aufdeckst.';
 
-  const practiced = new Set(exercises.filter(isSolved).flatMap((exercise) => exercise.pair.rules ?? []));
+  const practiced = new Set(allExercises.filter(isSolved).flatMap((exercise) => exercise.pair.rules ?? []));
   for (const badge of $('rules').querySelectorAll('[data-rule]')) {
     badge.textContent = practiced.has(badge.dataset.rule) ? 'Geübt' : 'Noch offen';
   }
@@ -174,7 +221,7 @@ function drawExercise(focus = false) {
   const item = round.queue[round.index];
   current = item.exercise;
   firstWrong = undefined;
-  heardSolution = false;
+  usedHelp = false;
   finished = false;
   answer.value = '';
   answer.readOnly = false;
@@ -184,17 +231,24 @@ function drawExercise(focus = false) {
   feedback.textContent = '';
   feedback.removeAttribute('data-result');
   $('round-title').textContent = round.title;
-  $('translation-direction').textContent = current.target === 'lb' ? 'Deutsch → Libanesisch' : 'Libanesisch → Deutsch';
+  const isListening = current.mode === 'listen';
+  const isDialogue = current.mode === 'dialogue';
+  $('translation-direction').textContent = isListening ? 'Hören → Deutsch'
+    : isDialogue ? 'Gespräch → Libanesisch' : current.target === 'lb' ? 'Deutsch → Libanesisch' : 'Libanesisch → Deutsch';
   $('position').textContent = item.retry ? 'Noch einmal' : `${round.index + 1} / ${round.items.length}`;
   $('lesson-progress').max = round.items.length;
   $('lesson-progress').value = round.results.size;
-  $('prompt').textContent = current.pair[current.target === 'lb' ? 'de' : 'lb'];
-  $('context').textContent = current.pair.context ?? '';
+  $('prompt').textContent = isListening ? 'Was hörst du?' : current.scene?.title ?? current.pair[current.target === 'lb' ? 'de' : 'lb'];
+  $('context').textContent = isListening ? 'Hör zu und übersetze ins Deutsche.' : current.scene?.cue ?? current.pair.context ?? '';
+  $('answer-label').textContent = isDialogue ? 'Deine Antwort auf Libanesisch' : 'Deine Übersetzung';
+  $('show-transcript').hidden = !current.mode;
+  $('exercise-transcript').hidden = true;
+  $('exercise-transcript').textContent = '';
   answer.placeholder = current.target === 'lb' ? 'In lateinischen Buchstaben' : '';
   const seen = learnedVocabulary();
   const { id, words } = current.pair;
   const newSentence = words.length > 1 && !progress.has(`${id}:lb`) && !progress.has(`${id}:de`);
-  newMaterial = newSentence || words.some((word) => !seen.has(word));
+  newMaterial = !current.mode && (newSentence || words.some((word) => !seen.has(word)));
   updateExerciseAudio(true);
   animate($('exercise'), 'flash');
   if (focus) $('prompt').focus();
@@ -252,7 +306,8 @@ function endRound() {
     const mark = document.createElement('span');
     const detail = document.createElement('p');
     row.dataset.result = status;
-    prompt.textContent = exercise.pair[exercise.target === 'lb' ? 'de' : 'lb'];
+    prompt.textContent = exercise.scene ? `${exercise.scene.title} · ${exercise.scene.spoken}`
+      : exercise.pair[exercise.target === 'lb' ? 'de' : 'lb'];
     mark.className = 'result-mark';
     mark.textContent = { correct: 'Richtig · +10 Punkte', incorrect: 'Erste Antwort falsch', supported: 'Mit Lösungshilfe' }[status];
     const response = submitted && status !== 'correct' ? `Deine Antwort: ${submitted} · ` : '';
@@ -293,8 +348,8 @@ async function submitAnswer(reveal) {
     return;
   }
   const outcome = correct ? 'solved' : 'revealed';
-  const firstCorrect = correct && firstWrong === undefined && !heardSolution;
-  const helped = heardSolution || (reveal && firstWrong === undefined);
+  const firstCorrect = correct && firstWrong === undefined && !usedHelp;
+  const helped = usedHelp || (reveal && firstWrong === undefined);
   const account = userId;
   const version = sessionVersion;
   pending = true;
@@ -322,12 +377,13 @@ async function submitAnswer(reveal) {
       if (version !== sessionVersion) return;
       reviewCards.set(exercise.id, data[0]);
     }
-    recordAnswer(round, round.queue[round.index].retry ? correct && !heardSolution : firstCorrect,
+    recordAnswer(round, round.queue[round.index].retry ? correct && !usedHelp : firstCorrect,
       helped, firstWrong ?? (reveal ? '' : submitted));
     addProgress(exercise.id, outcome);
     drawProgress();
     drawReferences();
     finished = true;
+    if (exercise.mode) showTranscript();
     answer.readOnly = true;
     feedback.dataset.result = correct ? 'correct' : 'solution';
     feedback.textContent = correct
@@ -339,7 +395,7 @@ async function submitAnswer(reveal) {
     showNextButton(last ? 'Auswertung anzeigen' : 'Weiter', 'next');
     if (!$('practice').hidden) {
       tone(correct ? 'correct' : 'reveal');
-      updateExerciseAudio(exercise.target === 'lb', $('practice-sounds').checked ? .20 : 0);
+      updateExerciseAudio(exercise.target === 'lb' || exercise.mode === 'listen', $('practice-sounds').checked ? .20 : 0);
       $('next').focus();
     }
   } catch {
@@ -431,9 +487,17 @@ function buildInterface() {
   for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view, true);
   direction.onchange = drawProgress;
   $('start-round').onclick = () => startRound(group(), lessons.find(({ id }) => id === lesson).title);
+  $('listen-start').onclick = () => {
+    const items = listeningExercises.filter(({ pair }) => pair.lesson === lesson);
+    startRound(items, `Hörrunde · ${lessons.find(({ id }) => id === lesson).title}`);
+  };
+  $('dialogue-start').onclick = () => startRound(dialogueExercises, 'Mini-Dialoge');
+  $('next-step-start').onclick = () => {
+    const { items, title } = recommendation();
+    if (items) startRound(items, title);
+  };
   $('review-start').onclick = () => {
-    const due = getDueExercises(exercises, progress, reviewCards);
-    startRound(due.slice(0, REVIEW_ROUND_LIMIT), 'Fällige Wiederholungen');
+    startRound(dueExercises().slice(0, REVIEW_ROUND_LIMIT), 'Fällige Wiederholungen');
   };
   $('end-round').onclick = () => { if (!pending) endRound(); };
   $('back-to-lessons').onclick = () => { showReady(); $('start-round').focus(); };
@@ -443,6 +507,12 @@ function buildInterface() {
     submitAnswer(false);
   };
   $('reveal').onclick = () => submitAnswer(true);
+  $('show-transcript').onclick = () => {
+    if (!current?.mode || pending || finished) return;
+    usedHelp = true;
+    showTranscript();
+    answer.focus();
+  };
   $('next').onclick = advance;
   $('listen').onclick = playExercise;
   document.addEventListener('click', () => pronunciation.unlock(), { capture: true });

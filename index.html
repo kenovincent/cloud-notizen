@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=runden">
+  <link rel="stylesheet" href="./trainer.css?v=hoeren">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
@@ -95,10 +95,19 @@
           </label>
         </aside>
         <section id="round-ready" class="card round-ready" aria-labelledby="ready-title">
+          <section class="next-step" aria-labelledby="next-step-title">
+            <h2 id="next-step-title">Mein nächster Schritt</h2>
+            <p id="next-step-details"></p>
+            <button id="next-step-start" class="button primary" type="button"></button>
+          </section>
           <p class="eyebrow">Lernrunde</p>
           <h2 id="ready-title"></h2>
           <p id="ready-details"></p>
-          <button id="start-round" class="button primary" type="button">Runde starten</button>
+          <div class="actions training-actions">
+            <button id="start-round" class="button primary" type="button">Runde starten</button>
+            <button id="listen-start" class="button secondary" type="button">Nur hören</button>
+            <button id="dialogue-start" class="button secondary" type="button">Mini-Dialoge</button>
+          </div>
         </section>
         <section id="exercise" class="card exercise" aria-labelledby="prompt" hidden>
           <div class="round-strip">
@@ -113,8 +122,10 @@
             <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-volume"></use></svg>
           </button>
           <span id="new-words" class="new-words" hidden>Neu · Aussprache anhören</span>
+          <button id="show-transcript" class="button secondary transcript-button" type="button" aria-controls="exercise-transcript" hidden>Umschrift zeigen</button>
+          <p id="exercise-transcript" class="transcript" role="status" hidden></p>
           <form id="answer-form">
-            <label for="answer">Deine Übersetzung</label>
+            <label id="answer-label" for="answer">Deine Übersetzung</label>
             <input id="answer" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" required>
             <div class="actions">
               <button id="check" class="button icon-button primary" type="submit" aria-label="Prüfen" title="Prüfen">
@@ -146,7 +157,7 @@
         </section>
       </section>
       <section id="vocabulary" class="reference" hidden>
-        <p class="muted">Wörter und Wendungen aus Aufgaben, deren Lösung du gefunden oder aufgedeckt hast.</p>
+        <p class="muted">Hier siehst du, wie gut du jedes Wort beim Lesen, Hören und Schreiben abrufst. „Gefestigt“ erreichst du nach mehreren richtigen Antworten in fälligen Wiederholungen.</p>
         <label class="search" for="vocab-search">Vokabeln suchen</label>
         <input id="vocab-search" class="search" type="search" placeholder="Deutsch oder Libanesisch">
         <p id="vocab-empty" class="empty" hidden></p>
@@ -164,6 +175,6 @@
       <p class="audio-credit">Aussprache mit synthetischer libanesischer Stimme.</p>
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=runden"></script>
+  <script type="module" src="./trainer.js?v=hoeren"></script>
 </body>
 </html>

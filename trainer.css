@@ -154,3 +154,43 @@ summary { font-weight: 720; cursor: pointer; }
   .review-panel { margin-bottom: 13px; }
   .review-panel .button { min-height: 44px; }
 }
+
+.next-step {
+  margin-bottom: 24px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #d9cfad;
+}
+.next-step h2 {
+  font: 750 1.25rem / 1.2 system-ui, sans-serif;
+  letter-spacing: -.015em;
+  margin: 0 0 8px;
+}
+.next-step .button { margin-top: 12px; }
+.training-actions .button { margin-top: 0; }
+.transcript-button { margin-top: 10px; }
+.transcript {
+  margin-top: 9px;
+  padding: 10px 14px;
+  width: fit-content;
+  border-radius: 10px;
+  background: #eef3e9;
+  font-weight: 700;
+}
+.word-skills {
+  list-style: none;
+  display: grid;
+  justify-items: start;
+  padding: 0;
+  gap: 5px;
+  margin: 10px 0 0;
+}
+.word-skills li {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: .76rem;
+  font-weight: 690;
+  background: #f1f1eb;
+  color: var(--muted);
+}
+.word-skills [data-level="Gefestigt"] { background: #e5eee2; color: var(--deep); }
+.word-skills [data-level="Wiederholen"] { background: #f6e4b5; color: #67480b; }

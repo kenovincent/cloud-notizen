@@ -92,6 +92,34 @@ export const exercises = pairs.flatMap((pair) => ['lb', 'de'].map((target) => ({
   pair,
 })));
 
+export const listeningExercises = pairs.map((pair) => ({
+  id: `listen-${pair.id}:de`,
+  target: 'de',
+  mode: 'listen',
+  pair,
+}));
+
+const scenes = [
+  { id: 'greeting', title: 'Die erste Begegnung', says: 'hello', answer: 'hello', cue: 'Begrüße dein Gegenüber zurück.' },
+  { id: 'name', title: 'Sich vorstellen', says: 'your-name', answer: 'my-name', cue: 'Antworte als Mira.' },
+  { id: 'origin', title: 'Über deine Herkunft sprechen', says: 'from-where', answer: 'from-germany', cue: 'Sag, dass du aus Deutschland kommst.' },
+  { id: 'cafe', title: 'Im Café bestellen', says: 'hello', answer: 'want-water', cue: 'Du sitzt im Café. Sag, dass du Wasser möchtest.' },
+];
+
+export const dialogueExercises = scenes.map(({ id, title, says, answer, cue }) => {
+  const question = pairs.find((pair) => pair.id === says);
+  const response = pairs.find((pair) => pair.id === answer);
+  return {
+    id: `dialogue-${id}:lb`,
+    target: 'lb',
+    mode: 'dialogue',
+    scene: { title, cue, spoken: question.lb, clip: question.clip ?? question.id },
+    pair: { ...response, words: [...new Set([...question.words, ...response.words])] },
+  };
+});
+
+export const allExercises = [...exercises, ...listeningExercises, ...dialogueExercises];
+
 export function normalize(value) {
   return value.toLowerCase()
     .replaceAll('ß', 'ss')
