@@ -7,16 +7,42 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css">
+  <link rel="stylesheet" href="./trainer.css?v=icons">
 </head>
 <body>
+  <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="icon-volume" viewBox="0 0 24 24">
+      <path d="m11 5-6 4H2v6h3l6 4V5Zm4 4a4.2 4.2 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12"/>
+    </symbol>
+    <symbol id="icon-sign-in" viewBox="0 0 24 24">
+      <path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M3 12h12m-5-5 5 5-5 5"/>
+    </symbol>
+    <symbol id="icon-sign-out" viewBox="0 0 24 24">
+      <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m0-8h11m-5-5 5 5-5 5"/>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24">
+      <path d="m5 12 4 4L19 6"/>
+    </symbol>
+    <symbol id="icon-eye" viewBox="0 0 24 24">
+      <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/>
+      <circle cx="12" cy="12" r="2.5"/>
+    </symbol>
+    <symbol id="icon-next" viewBox="0 0 24 24">
+      <path d="M4 12h15m-6-6 6 6-6 6"/>
+    </symbol>
+    <symbol id="icon-repeat" viewBox="0 0 24 24">
+      <path d="M4 10a8 8 0 1 1 1.5 7M4 5v5h5"/>
+    </symbol>
+  </svg>
   <header class="site-header">
     <div class="wrap header-content">
       <a class="brand" href="./" aria-label="Libanesisch lernen, Startseite">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M18 5 12 13h4l-7 8h6l-7 6h8v4h4v-4h8l-7-6h6l-7-8h4L18 5Z" fill="currentColor"/></svg></span>
         Libanesisch lernen
       </a>
-      <button id="logout" class="button header-button" hidden>Abmelden</button>
+      <button id="logout" class="button icon-button header-button" type="button" aria-label="Abmelden" title="Abmelden" hidden>
+        <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-sign-out"></use></svg>
+      </button>
     </div>
   </header>
   <main class="wrap">
@@ -31,7 +57,9 @@
         <h2>Anmelden</h2>
         <label>E-Mail<input name="email" type="email" autocomplete="username" required></label>
         <label>Passwort<input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="button primary">Anmelden</button>
+        <button class="button icon-button primary" type="submit" aria-label="Anmelden" title="Anmelden">
+          <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-sign-in"></use></svg>
+        </button>
       </form>
     </section>
     <section id="learn" hidden>
@@ -65,17 +93,25 @@
           <progress id="lesson-progress" aria-label="Abgeschlossene Aufgaben in dieser Auswahl"></progress>
           <h2 id="prompt" tabindex="-1"></h2>
           <p id="context" class="muted"></p>
-          <button id="listen" class="button secondary audio-button" type="button" hidden>Anhören</button>
+          <button id="listen" class="button icon-button secondary" type="button" aria-label="Anhören" title="Anhören" hidden>
+            <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-volume"></use></svg>
+          </button>
           <form id="answer-form">
             <label for="answer">Deine Übersetzung</label>
             <input id="answer" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" required>
             <div class="actions">
-              <button id="check" class="button primary">Prüfen</button>
-              <button id="reveal" class="button secondary" type="button">Lösung zeigen</button>
+              <button id="check" class="button icon-button primary" type="submit" aria-label="Prüfen" title="Prüfen">
+                <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg>
+              </button>
+              <button id="reveal" class="button icon-button secondary" type="button" aria-label="Lösung zeigen" title="Lösung zeigen">
+                <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-eye"></use></svg>
+              </button>
             </div>
           </form>
           <p id="feedback" class="feedback" role="status"></p>
-          <button id="next" class="button primary" hidden>Weiter</button>
+          <button id="next" class="button icon-button primary" type="button" aria-label="Weiter" title="Weiter" hidden>
+            <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-next"></use></svg>
+          </button>
         </section>
       </section>
       <section id="vocabulary" class="reference" hidden>
@@ -97,6 +133,6 @@
       <p class="audio-credit">Aussprache mit synthetischer libanesischer Stimme.</p>
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=audio"></script>
+  <script type="module" src="./trainer.js?v=icons"></script>
 </body>
 </html>

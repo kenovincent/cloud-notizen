@@ -1,6 +1,6 @@
 import { exercises, isCorrect, lessons, normalize, rules, words } from './course.js';
 import { projectUrl, publishableKey } from './trainer-config.js';
-import { createPronunciation } from './pronunciation.js';
+import { createPronunciation } from './pronunciation.js?v=icons';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -57,14 +57,31 @@ function exerciseAudio() {
   else pronunciation.stop();
 }
 
-function listenButton(label, clip, text = 'Anhören') {
+function listenButton(label, clip) {
+  const svgNamespace = 'http://www.w3.org/2000/svg';
   const button = document.createElement('button');
+  const icon = document.createElementNS(svgNamespace, 'svg');
+  const glyph = document.createElementNS(svgNamespace, 'use');
+  glyph.setAttribute('href', '#icon-volume');
+  icon.setAttribute('class', 'control-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.setAttribute('focusable', 'false');
+  icon.append(glyph);
   button.type = 'button';
-  button.className = 'button secondary audio-button';
-  button.textContent = text;
-  button.setAttribute('aria-label', `${label} anhören`);
+  button.className = 'button secondary icon-button';
+  button.title = `${label} anhören`;
+  button.setAttribute('aria-label', button.title);
+  button.append(icon);
   button.onclick = () => pronunciation.play(clip);
   return button;
+}
+
+function showNextButton(label, icon) {
+  const button = $('next');
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.querySelector('use').setAttribute('href', `#icon-${icon}`);
+  button.hidden = false;
 }
 
 function showView(view, focus = false) {
@@ -110,7 +127,7 @@ function drawReferences() {
     item.className = 'word';
     term.textContent = lb;
     definition.textContent = de;
-    definition.append(document.createElement('br'), listenButton(lb.split(' / ')[0], wordClips[key] ?? key));
+    definition.append(listenButton(lb.split(' / ')[0], wordClips[key] ?? key));
     item.append(term, definition);
     list.append(item);
   }
@@ -147,8 +164,7 @@ function drawExercise(focus = false) {
   } else {
     $('prompt').textContent = 'Gut gemacht!';
     $('context').textContent = 'Wähle eine andere Lektion oder wiederhole diese Aufgaben.';
-    $('next').textContent = 'Aufgaben wiederholen';
-    $('next').hidden = false;
+    showNextButton('Aufgaben wiederholen', 'repeat');
   }
   drawProgress();
   exerciseAudio();
@@ -216,8 +232,7 @@ async function submitAnswer(reveal) {
     feedback.textContent = correct
       ? `Richtig! Musterlösung: ${exercise.pair[exercise.target]}`
       : `So lautet die Lösung: ${exercise.pair[exercise.target]}`;
-    $('next').textContent = 'Weiter';
-    $('next').hidden = false;
+    showNextButton('Weiter', 'next');
     if (!$('practice').hidden) {
       if (exercise.target === 'lb') exerciseAudio();
       $('next').focus();
@@ -293,7 +308,15 @@ function buildInterface() {
     const examples = document.createElement('div');
     examples.className = 'actions';
     for (const [label, clip] of ruleClips[id]) {
-      examples.append(listenButton(label, clip, ruleClips[id].length === 1 ? 'Beispiel anhören' : label));
+      const button = listenButton(label, clip);
+      if (ruleClips[id].length === 1) {
+        examples.append(button);
+      } else {
+        const item = document.createElement('span');
+        item.className = 'example-audio';
+        item.append(label, button);
+        examples.append(item);
+      }
     }
     card.append(title, text, example, examples, badge);
     $('rules').append(card);

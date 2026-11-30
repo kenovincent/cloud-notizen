@@ -68,7 +68,7 @@ export function createPronunciation(showStatus) {
     } catch {
       if (pending) {
         pending = undefined;
-        showStatus('Die Aussprache konnte nicht geladen werden. Tippe zum Wiederholen auf „Anhören“.');
+        showStatus('Die Aussprache konnte nicht geladen werden. Tippe zum Wiederholen auf den Lautsprecher.');
       }
     } finally {
       loading = false;
@@ -83,7 +83,7 @@ export function createPronunciation(showStatus) {
         startPending();
       } else {
         context.resume().then(startPending).catch(() => {
-          if (pending) showStatus('Tippe auf „Anhören“, um den Ton zu starten.');
+          if (pending) showStatus('Tippe auf den Lautsprecher, um den Ton zu starten.');
         });
       }
     } catch {
@@ -98,7 +98,7 @@ export function createPronunciation(showStatus) {
     if (!AudioContext) {
       showStatus('Audio ist in diesem Browser gerade nicht verfügbar.');
     } else if (context?.state !== 'running') {
-      showStatus('Tippe auf „Anhören“, um den Ton zu starten.');
+      showStatus('Tippe auf den Lautsprecher, um den Ton zu starten.');
     } else {
       startPending();
     }
