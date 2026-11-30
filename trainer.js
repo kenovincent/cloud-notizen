@@ -9,7 +9,7 @@ const status = $('status');
 const answer = $('answer');
 const feedback = $('feedback');
 const tabs = [...document.querySelectorAll('[data-view]')];
-const titles = { practice: 'Üben', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
+const titles = { practice: 'Dein Lernpfad', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
 const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises);
 const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
 const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
@@ -154,7 +154,9 @@ function drawProgress() {
   $('total-progress').textContent = `${completed.length} von ${course.length} Lektionen abgeschlossen`;
   $('course-progress').max = course.length;
   $('course-progress').value = completed.length;
-  $('path-kicker').textContent = replay ? 'Lektion wiederholen' : 'Dein Lernpfad';
+  $('path-kicker').textContent = kind === 'phase'
+    ? `Lektion ${course.indexOf(lesson) + 1} · ${replay ? 'Wiederholung' : 'Nächste Etappe'}`
+    : kind === 'review' ? 'Wiederholung' : 'Alle Stationen geschafft';
   $('start-round').hidden = kind === 'done';
   $('start-round').disabled = running;
   $('leave-replay').hidden = !replay;
@@ -175,7 +177,7 @@ function drawProgress() {
       .filter((time) => time > Date.now()).sort((a, b) => a - b)[0];
     const format = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
     $('ready-details').textContent = nextDate ? `Nächste fällige Wiederholung am ${format.format(nextDate)}.`
-      : 'Wähle links eine abgeschlossene Lektion, um sie noch einmal zu üben.';
+      : 'Wähle eine abgeschlossene Lektion, um sie noch einmal zu üben.';
   }
   drawPathSteps(kind === 'phase' ? lesson : undefined, phase);
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
@@ -232,7 +234,9 @@ function drawReferences() {
 
   const practiced = new Set(allExercises.filter(isSolved).flatMap((exercise) => exercise.pair.rules ?? []));
   for (const badge of $('rules').querySelectorAll('[data-rule]')) {
-    badge.textContent = practiced.has(badge.dataset.rule) ? 'Geübt' : 'Noch offen';
+    const seen = practiced.has(badge.dataset.rule);
+    badge.dataset.practiced = String(seen);
+    badge.textContent = seen ? 'Geübt' : 'Noch offen';
   }
 }
 
@@ -312,6 +316,7 @@ function endRound() {
   $('round-summary').hidden = false;
   const completedLesson = round.complete && round.action.kind === 'phase'
     && (replay ? replay.index === replay.lesson.phases.length - 1 : lessonComplete(round.action.lesson, progress));
+  $('round-summary').dataset.complete = String(round.complete);
   $('summary-kicker').textContent = completedLesson ? (replay ? 'Lektion wiederholt' : 'Lektion abgeschlossen')
     : round.complete ? 'Schritt abgeschlossen' : 'Runde pausiert';
   $('summary-title').textContent = round.title;
