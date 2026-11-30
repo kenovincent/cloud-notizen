@@ -1,126 +1,99 @@
 <!doctype html>
 <html lang="de">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cloud-Notizen</title>
-<style>
-html { color-scheme: light dark }
-body { font: 1rem system-ui; max-width: 36rem; margin: 3rem auto; padding: 0 1rem }
-[hidden] { display: none !important }
-form, label { display: grid; gap: .5rem; margin-block: 1rem }
-input, textarea, button { font: inherit; padding: .65rem }
-li { margin-bottom: .75rem; overflow-wrap: anywhere; white-space: pre-wrap }
-li button { margin-left: .5rem }
-</style>
-<h1>Cloud-Notizen</h1>
-<p id="status" role="status">Die App wird geladen …</p>
-<form id="login" hidden>
-<label>E-Mail <input name="email" type="email" autocomplete="username" required></label>
-<label>Passwort <input name="password" type="password" autocomplete="current-password" required></label>
-<button>Anmelden</button>
-</form>
-<section id="notes" hidden>
-<button id="logout">Abmelden</button>
-<form id="compose">
-<label>Neue Notiz <textarea name="body" maxlength="2000" required></textarea></label>
-<button>Speichern</button>
-</form>
-<ul id="items"></ul>
-</section>
-<script type="module">
-const status = document.querySelector('#status');
-const login = document.querySelector('#login');
-const notes = document.querySelector('#notes');
-const compose = document.querySelector('#compose');
-const items = document.querySelector('#items');
-
-async function start() {
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
-  const db = createClient('https://zruxlljlpabefllnxkux.supabase.co', 'sb_publishable_Uc9cNsoOdemNx8X_NtxJeg_7iUomjp9');
-  let activeUser;
-  let loadVersion = 0;
-
-  async function loadNotes() {
-    const version = ++loadVersion;
-    const { data, error } = await db.from('notes').select('id, body').order('created_at', { ascending: false });
-    if (version !== loadVersion || !activeUser) return;
-    if (error) throw error;
-    items.replaceChildren();
-    for (const note of data) {
-      const row = document.createElement('li');
-      const remove = document.createElement('button');
-      row.textContent = note.body;
-      remove.textContent = 'Löschen';
-      remove.onclick = () => run(remove, async () => {
-        const { error } = await db.from('notes').delete().eq('id', note.id);
-        if (error) throw error;
-        await loadNotes();
-      });
-      row.append(remove);
-      items.append(row);
-    }
-  }
-
-  async function run(button, action) {
-    button.disabled = true;
-    status.textContent = '';
-    try {
-      await action();
-    } catch (error) {
-      showError(error);
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  login.onsubmit = (event) => {
-    event.preventDefault();
-    run(event.submitter, async () => {
-      const { error } = await db.auth.signInWithPassword(Object.fromEntries(new FormData(login)));
-      if (error) throw error;
-      login.reset();
-    });
-  };
-
-  compose.onsubmit = (event) => {
-    event.preventDefault();
-    const body = compose.elements.body.value.trim();
-    if (!body) return;
-    run(event.submitter, async () => {
-      const { error } = await db.from('notes').insert({ body });
-      if (error) throw error;
-      compose.reset();
-      await loadNotes();
-    });
-  };
-
-  document.querySelector('#logout').onclick = (event) => run(event.currentTarget, async () => {
-    const { error } = await db.auth.signOut({ scope: 'local' });
-    if (error) throw error;
-  });
-
-  db.auth.onAuthStateChange((event, session) => {
-    const nextUser = session?.user.id;
-    if (event !== 'INITIAL_SESSION' && activeUser === nextUser) return;
-    activeUser = nextUser;
-    ++loadVersion;
-    status.textContent = '';
-    login.hidden = Boolean(activeUser);
-    notes.hidden = !activeUser;
-    items.replaceChildren();
-    compose.reset();
-    if (activeUser) setTimeout(() => loadNotes().catch(showError), 0);
-  });
-
-  window.addEventListener('focus', () => {
-    if (activeUser) loadNotes().catch(showError);
-  });
-}
-
-function showError(error) {
-  status.textContent = error.message;
-}
-
-start().catch(showError);
-</script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#143c33">
+  <meta name="apple-mobile-web-app-title" content="Libanesisch">
+  <title>Libanesisch lernen</title>
+  <link rel="apple-touch-icon" href="./trainer-icon.png">
+  <link rel="stylesheet" href="./trainer.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-content">
+      <a class="brand" href="./" aria-label="Libanesisch lernen, Startseite">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M18 5 12 13h4l-7 8h6l-7 6h8v4h4v-4h8l-7-6h6l-7-8h4L18 5Z" fill="currentColor"/></svg></span>
+        Libanesisch lernen
+      </a>
+      <button id="logout" class="button header-button" hidden>Abmelden</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="status" class="status" role="status">Die App wird geladen …</p>
+    <section id="signin" class="login-layout" hidden>
+      <div>
+        <p class="eyebrow">Libanesisches Arabisch</p>
+        <h1>Deine ersten Sätze auf Libanesisch.</h1>
+        <p class="intro">Übe kurze Übersetzungen in beide Richtungen. Alles Libanesische steht in lateinischen Buchstaben.</p>
+      </div>
+      <form id="login" class="card login-card">
+        <h2>Anmelden</h2>
+        <label>E-Mail<input name="email" type="email" autocomplete="username" required></label>
+        <label>Passwort<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="button primary">Anmelden</button>
+      </form>
+    </section>
+    <section id="learn" hidden>
+      <div class="workspace-head">
+        <div>
+          <p class="eyebrow">Libanesisches Arabisch</p>
+          <h1 id="page-title" tabindex="-1">Üben</h1>
+        </div>
+        <p id="total-progress" class="pill"></p>
+      </div>
+      <nav class="tabs" aria-label="Lernbereiche">
+        <button class="tab" data-view="practice" aria-current="page">Üben</button>
+        <button class="tab" data-view="vocabulary">Vokabeln</button>
+        <button class="tab" data-view="grammar">Grammatik</button>
+      </nav>
+      <section id="practice" class="practice-layout">
+        <aside aria-label="Lektionen">
+          <h2 class="section-caption">Lektionen</h2>
+          <div id="lessons" class="lessons"></div>
+          <label class="direction">Richtung
+            <select id="direction">
+              <option value="mixed">Beide Richtungen</option>
+              <option value="lb">Deutsch → Libanesisch</option>
+              <option value="de">Libanesisch → Deutsch</option>
+            </select>
+          </label>
+        </aside>
+        <section class="card exercise" aria-labelledby="prompt">
+          <div class="exercise-meta"><span id="translation-direction" class="eyebrow"></span><span id="position"></span></div>
+          <progress id="lesson-progress" aria-label="Abgeschlossene Aufgaben in dieser Auswahl"></progress>
+          <h2 id="prompt" tabindex="-1"></h2>
+          <p id="context" class="muted"></p>
+          <form id="answer-form">
+            <label for="answer">Deine Übersetzung</label>
+            <input id="answer" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+            <div class="actions">
+              <button id="check" class="button primary">Prüfen</button>
+              <button id="reveal" class="button secondary" type="button">Lösung zeigen</button>
+            </div>
+          </form>
+          <p id="feedback" class="feedback" role="status"></p>
+          <button id="next" class="button primary" hidden>Weiter</button>
+        </section>
+      </section>
+      <section id="vocabulary" class="reference" hidden>
+        <p class="muted">Wörter und Wendungen aus Aufgaben, deren Lösung du gefunden oder aufgedeckt hast.</p>
+        <label class="search" for="vocab-search">Vokabeln suchen</label>
+        <input id="vocab-search" class="search" type="search" placeholder="Deutsch oder Libanesisch">
+        <p id="vocab-empty" class="empty" hidden></p>
+        <dl id="word-list" class="word-list"></dl>
+      </section>
+      <section id="grammar" class="reference" hidden>
+        <p class="muted">Die Regeln hinter den Übungen. „Geübt“ zeigt, welche Regeln in deinen gelösten Aufgaben vorkamen.</p>
+        <div id="rules" class="rules"></div>
+        <details class="card writing">
+          <summary>Zur Umschrift</summary>
+          <p>Wir verwenden lateinische Buchstaben ohne Ziffern. <strong>sch</strong> klingt wie in „Schule“. Ein geschriebenes <strong>h</strong> steht hier vereinfacht auch für einen kräftigeren Laut aus dem Rachen. Bei <strong>ahwe</strong> beginnt das Wort oft mit einem kurzen Stimmabsatz.</p>
+          <p>Die Umschrift ist vereinfacht. Häufige Varianten wie <strong>shukran</strong> für <strong>schukran</strong> werden bei den passenden Übungen ebenfalls akzeptiert.</p>
+        </details>
+      </section>
+    </section>
+  </main>
+  <script type="module" src="./trainer.js"></script>
+</body>
 </html>

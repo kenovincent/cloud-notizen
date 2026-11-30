@@ -1,0 +1,100 @@
+export const lessons = [
+  { id: 'greetings', title: 'Begrüßen' },
+  { id: 'intro', title: 'Sich vorstellen' },
+  { id: 'cafe', title: 'Im Café' },
+];
+
+export const words = {
+  marhaba: ['marhaba', 'hallo'],
+  schukran: ['schukran / merci', 'danke'],
+  kifak: ['kifak', 'wie geht’s dir? (zu einem Mann)'],
+  kifik: ['kifik', 'wie geht’s dir? (zu einer Frau)'],
+  schu: ['schu', 'was'],
+  esmak: ['esmak', 'dein Name (zu einem Mann)'],
+  esmi: ['esmi', 'mein Name'],
+  ana: ['ana', 'ich'],
+  men: ['men', 'aus / von'],
+  wen: ['wen', 'wo'],
+  enta: ['enta', 'du (zu einem Mann)'],
+  almanya: ['Almanya', 'Deutschland'],
+  mayy: ['mayy', 'Wasser'],
+  ahwe: ['ahwe', 'Kaffee'],
+  schay: ['schay', 'Tee'],
+  baddi: ['baddi', 'ich möchte / ich will'],
+  ma: ['ma', 'nicht (z. B. in „ma baddi“)'],
+};
+
+export const rules = {
+  address: {
+    title: 'Anrede mit -ak und -ik',
+    text: 'In diesen Wendungen steht -ak für die Anrede eines Mannes und -ik für die Anrede einer Frau. Die Endung hängt an der Wendung oder am Nomen.',
+    example: 'kifak? / kifik? · Wie geht’s dir?',
+  },
+  possession: {
+    title: 'Mein Name, dein Name',
+    text: 'Im Libanesischen hängen Formen wie „mein“ oder „dein“ oft am Nomen. Bei „esm“ (Name) lernst du hier die Endungen -i für „mein“ und -ak für „dein“, wenn du mit einem Mann sprichst.',
+    example: 'esmi · mein Name   |   esmak · dein Name',
+  },
+  copula: {
+    title: '„Sein“ im Präsens',
+    text: 'In Sätzen wie „Ich bin aus Deutschland“ und „Ich heiße Mira“ kann das Libanesische die Wörter direkt nebeneinanderstellen. In diesen Beispielen steht kein eigenes Wort für „bin“ oder „ist“.',
+    example: 'Ana men Almanya. · Ich bin aus Deutschland.',
+  },
+  origin: {
+    title: 'Nach der Herkunft fragen',
+    text: '„Men“ bedeutet „aus“ oder „von“, „wen“ bedeutet „wo“. Zusammen fragt „men wen“ nach der Herkunft. „Enta“ ist hier das „du“ für einen Mann.',
+    example: 'Men wen enta? · Woher kommst du?',
+  },
+  want: {
+    title: 'Mit baddi etwas bestellen',
+    text: '„Baddi“ bedeutet „ich möchte“ oder „ich will“. Nenne direkt danach, was du möchtest.',
+    example: 'Baddi mayy. · Ich möchte Wasser.',
+  },
+  negation: {
+    title: 'Mit ma verneinen',
+    text: 'Setze „ma“ vor „baddi“, um aus „ich möchte“ ein „ich möchte nicht“ zu machen.',
+    example: 'Ma baddi schay. · Ich möchte keinen Tee.',
+  },
+};
+
+export const pairs = [
+  { id: 'hello', lesson: 'greetings', de: 'Hallo!', lb: 'Marhaba!', deAlt: ['Hi', 'Guten Tag'], words: ['marhaba'] },
+  { id: 'thanks', lesson: 'greetings', de: 'Danke!', lb: 'Schukran!', deAlt: ['Vielen Dank', 'Dankeschön', 'Danke schön'], lbAlt: ['merci'], words: ['schukran'] },
+  { id: 'how-man', lesson: 'greetings', de: 'Wie geht es dir?', lb: 'Kifak?', deAlt: ['Wie geht’s dir', 'Wie gehts', 'Wie geht es dir denn'], context: 'Du sprichst mit einem Mann.', words: ['kifak'], rules: ['address'] },
+  { id: 'how-woman', lesson: 'greetings', de: 'Wie geht es dir?', lb: 'Kifik?', deAlt: ['Wie geht’s dir', 'Wie gehts', 'Wie geht es dir denn'], context: 'Du sprichst mit einer Frau.', words: ['kifik'], rules: ['address'] },
+  { id: 'your-name', lesson: 'intro', de: 'Wie heißt du?', lb: 'Schu esmak?', deAlt: ['Was ist dein Name', 'Wie ist dein Name'], lbAlt: ['Schoo ismak', 'Schu ismak', 'Schoo esmak'], context: 'Du sprichst mit einem Mann.', words: ['schu', 'esmak'], rules: ['address', 'possession'] },
+  { id: 'my-name', lesson: 'intro', de: 'Ich heiße Mira.', lb: 'Esmi Mira.', lbAlt: ['Ismi Mira', 'Esme Mira', 'Ana esmi Mira', 'Ana ismi Mira', 'Ana esme Mira'], deAlt: ['Mein Name ist Mira', 'Ich bin Mira'], words: ['esmi', 'ana'], rules: ['possession', 'copula'] },
+  { id: 'from-where', lesson: 'intro', de: 'Woher kommst du?', lb: 'Men wen enta?', lbAlt: ['Min wen enta', 'Men wein enta', 'Min wein enta', 'Men wen inta', 'Min wen inta', 'Enta men wen', 'Enta min wen'], deAlt: ['Wo kommst du her', 'Woher bist du', 'Aus welchem Land kommst du'], context: 'Du sprichst mit einem Mann.', words: ['men', 'wen', 'enta'], rules: ['origin'] },
+  { id: 'from-germany', lesson: 'intro', de: 'Ich komme aus Deutschland.', lb: 'Ana men Almanya.', lbAlt: ['Ana min Almanya', 'Ana men Almania', 'Ana min Almania'], deAlt: ['Ich bin aus Deutschland', 'Ich stamme aus Deutschland'], words: ['ana', 'men', 'almanya'], rules: ['copula', 'origin'] },
+  { id: 'water', lesson: 'cafe', de: 'Wasser', lb: 'Mayy', lbAlt: ['May', 'Mai'], deAlt: ['das Wasser'], words: ['mayy'] },
+  { id: 'want-water', lesson: 'cafe', de: 'Ich möchte Wasser.', lb: 'Baddi mayy.', lbAlt: ['Badde mayy', 'Baddi may', 'Badde may', 'Baddi mai', 'Badde mai'], deAlt: ['Ich will Wasser', 'Ich hätte gern Wasser', 'Ich hätte gerne Wasser'], words: ['baddi', 'mayy'], rules: ['want'] },
+  { id: 'want-coffee', lesson: 'cafe', de: 'Ich möchte einen Kaffee.', lb: 'Baddi ahwe.', lbAlt: ['Badde ahwe', 'Baddi kahwe', 'Badde kahwe'], deAlt: ['Ich möchte Kaffee', 'Ich will Kaffee', 'Ich will einen Kaffee', 'Ich hätte gern einen Kaffee', 'Ich hätte gerne einen Kaffee', 'Ich hätte gern Kaffee', 'Ich hätte gerne Kaffee'], words: ['baddi', 'ahwe'], rules: ['want'] },
+  { id: 'no-tea', lesson: 'cafe', de: 'Ich möchte keinen Tee.', lb: 'Ma baddi schay.', lbAlt: ['Ma badde schay', 'Ma baddi schai', 'Ma badde schai'], deAlt: ['Ich will keinen Tee', 'Ich möchte nicht Tee'], words: ['ma', 'baddi', 'schay'], rules: ['want', 'negation'] },
+];
+
+export const exercises = pairs.flatMap((pair) => ['lb', 'de'].map((target) => ({
+  id: `${pair.id}:${target}`,
+  target,
+  pair,
+})));
+
+export function normalize(value) {
+  return value.toLowerCase()
+    .replaceAll('ß', 'ss')
+    .replaceAll('ä', 'ae')
+    .replaceAll('ö', 'oe')
+    .replaceAll('ü', 'ue')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/['’‘]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+export function isCorrect(exercise, answer) {
+  const { pair, target } = exercise;
+  const clean = target === 'lb'
+    ? (text) => normalize(text).replaceAll('sch', 'sh')
+    : normalize;
+  return [pair[target], ...(pair[target + 'Alt'] ?? [])].some((variant) => clean(variant) === clean(answer));
+}
