@@ -1,5 +1,6 @@
 import { exercises, isCorrect, lessons, normalize, rules, words } from './course.js';
 import { projectUrl, publishableKey } from './trainer-config.js';
+import { createPronunciation } from './pronunciation.js';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -9,6 +10,16 @@ const feedback = $('feedback');
 const direction = $('direction');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = { practice: 'Üben', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
+const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
+const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
+const ruleClips = {
+  address: [['Kifak', 'how-man'], ['Kifik', 'how-woman']],
+  possession: [['Esmi', 'esmi'], ['Esmak', 'esmak']],
+  copula: [['Ana men Almanya', 'from-germany']],
+  origin: [['Men wen enta', 'from-where']],
+  want: [['Baddi mayy', 'want-water']],
+  negation: [['Ma baddi schay', 'no-tea']],
+};
 
 let db;
 let userId;
@@ -39,6 +50,23 @@ function group() {
   );
 }
 
+function exerciseAudio() {
+  const clip = current && (current.target === 'de' || finished) ? current.pair.id : undefined;
+  $('listen').hidden = !clip;
+  if (clip) pronunciation.play(clip);
+  else pronunciation.stop();
+}
+
+function listenButton(label, clip, text = 'Anhören') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button secondary audio-button';
+  button.textContent = text;
+  button.setAttribute('aria-label', `${label} anhören`);
+  button.onclick = () => pronunciation.play(clip);
+  return button;
+}
+
 function showView(view, focus = false) {
   for (const tab of tabs) {
     const selected = tab.dataset.view === view;
@@ -46,6 +74,8 @@ function showView(view, focus = false) {
     if (selected) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
+  if (view === 'practice' && focus) exerciseAudio();
+  else pronunciation.stop();
   $('page-title').textContent = titles[view];
   if (focus) $('page-title').focus();
 }
@@ -69,16 +99,18 @@ function drawReferences() {
   const query = normalize($('vocab-search').value);
   const list = $('word-list');
   list.replaceChildren();
-  const matches = [...learnedWords].map((key) => words[key])
-    .filter((entry) => normalize(entry.join(' ')).includes(query))
-    .sort(([first], [second]) => first.localeCompare(second, 'de'));
-  for (const [lb, de] of matches) {
+  const matches = [...learnedWords]
+    .filter((key) => normalize(words[key].join(' ')).includes(query))
+    .sort((first, second) => words[first][0].localeCompare(words[second][0], 'de'));
+  for (const key of matches) {
+    const [lb, de] = words[key];
     const item = document.createElement('div');
     const term = document.createElement('dt');
     const definition = document.createElement('dd');
     item.className = 'word';
     term.textContent = lb;
     definition.textContent = de;
+    definition.append(document.createElement('br'), listenButton(lb.split(' / ')[0], wordClips[key] ?? key));
     item.append(term, definition);
     list.append(item);
   }
@@ -119,6 +151,7 @@ function drawExercise(focus = false) {
     $('next').hidden = false;
   }
   drawProgress();
+  exerciseAudio();
   if (focus) $('prompt').focus();
 }
 
@@ -185,7 +218,10 @@ async function submitAnswer(reveal) {
       : `So lautet die Lösung: ${exercise.pair[exercise.target]}`;
     $('next').textContent = 'Weiter';
     $('next').hidden = false;
-    if (!$('practice').hidden) $('next').focus();
+    if (!$('practice').hidden) {
+      if (exercise.target === 'lb') exerciseAudio();
+      $('next').focus();
+    }
   } catch {
     if (version === sessionVersion) {
       feedback.dataset.result = 'error';
@@ -254,7 +290,12 @@ function buildInterface() {
     example.textContent = rule.example;
     badge.className = 'pill';
     badge.dataset.rule = id;
-    card.append(title, text, example, badge);
+    const examples = document.createElement('div');
+    examples.className = 'actions';
+    for (const [label, clip] of ruleClips[id]) {
+      examples.append(listenButton(label, clip, ruleClips[id].length === 1 ? 'Beispiel anhören' : label));
+    }
+    card.append(title, text, example, examples, badge);
     $('rules').append(card);
   }
   for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view, true);
@@ -266,6 +307,11 @@ function buildInterface() {
   };
   $('reveal').onclick = () => submitAnswer(true);
   $('next').onclick = advance;
+  $('listen').onclick = exerciseAudio;
+  document.addEventListener('click', () => pronunciation.unlock(), { capture: true });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') pronunciation.unlock();
+  }, { capture: true });
 }
 
 async function start() {
@@ -301,6 +347,7 @@ async function start() {
     if (event !== 'INITIAL_SESSION' && account === userId) return;
     const version = ++sessionVersion;
     userId = account;
+    pronunciation.stop();
     progress = new Map();
     $('signin').hidden = Boolean(account);
     $('learn').hidden = true;

@@ -85,6 +85,8 @@ label.search { margin-top: 20px; }
 .rule .pill { display: inline-block; margin-top: 12px; }
 .example { padding: 10px 12px; background: #eef3ea; border-radius: 8px; }
 .writing { margin-top: 16px; padding: 20px; }
+.audio-button { margin-top: 10px; }
+.audio-credit { margin-top: 24px; color: var(--muted); font-size: .8rem; }
 summary { font-weight: 720; cursor: pointer; }
 @media (max-width: 670px) {
   .wrap { width: calc(100% - 32px); }
