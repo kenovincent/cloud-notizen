@@ -79,11 +79,11 @@ progress::-moz-progress-bar { background: var(--teal); border-radius: 20px; }
 .round-ready h2, .round-summary h2, #prompt { margin: 6px 0 10px; font-size: clamp(1.9rem, 3.2vw, 3.15rem); font-weight: 820; letter-spacing: -.05em; overflow-wrap: anywhere; }
 #ready-details, .muted, .intro { color: var(--muted); }
 #ready-details { max-width: 58ch; }
-.path-steps { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 20px; }
-.path-steps li { display: inline-flex; align-items: center; gap: 5px; font-size: .875rem; padding: 4px 10px; border: 1px dashed #a8b6ae; border-radius: 8px; color: var(--muted); }
-.path-steps [data-state="done"] { background: var(--mint); color: #194e40; border: 1px solid #a5cfb8; }
-.path-steps [data-state="done"]::before { content: "✓" / ""; font-weight: 850; }
-.path-steps [aria-current="step"] { background: #ffdf87; border: 1px solid #96742f; color: #46350a; font-weight: 780; }
+
+
+
+
+
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
 .training-actions { border-top: 1px dashed #a9b9ac; padding-top: 16px; }
 #start-round::before { content: ""; width: 0; height: 0; border-block: 6px solid transparent; border-left: 9px solid currentColor; }
@@ -196,8 +196,8 @@ summary { font-weight: 760; cursor: pointer; }
   .workspace-head { display: grid; }
   .course-progress { width: fit-content; }
   .postcard-body, .card:not(.round-ready) { padding: 18px; }
-  .path-steps { gap: 5px; }
-  .path-steps li { padding: 4px 7px; }
+
+
 }
 
 #daily-count { margin-top: 12px; font-weight: 720; }
@@ -205,3 +205,10 @@ summary { font-weight: 760; cursor: pointer; }
 #daily-start { margin-top: 12px; }
 .postcard-body > hr { margin: 24px 0 18px; border: 0; border-top: 1px dashed #a9b9ac; }
 #start-round.secondary::before { display: none; }
+
+.station-units { list-style: none; margin: 4px 0 12px 45px; padding: 0 0 0 10px; border-left: 2px solid #bdcebf; }
+.station-units li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 4px 0; font-size: .88rem; }
+.station-units span { font-size: .8rem; color: var(--muted); }
+.station-units [data-state="done"] span { color: var(--teal); }
+.station-units [aria-current] { font-weight: 780; }
+.station-units [aria-current] span { padding-inline: 5px; background: #ffdf87; border-radius: 5px; color: #46350a; }

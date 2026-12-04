@@ -2,7 +2,7 @@ import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-f
 import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=runden';
-import { buildCourse, calculateScore, dailyItems, DAILY_LIMIT, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=daily';
+import { buildCourse, calculateScore, dailyItems, DAILY_LIMIT, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=stationen';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -131,24 +131,6 @@ function pathAction() {
   return nextPathAction(course, progress, replay);
 }
 
-function drawPathSteps(lesson, active) {
-  const list = $('path-steps');
-  list.replaceChildren();
-  list.hidden = !lesson;
-  if (!lesson) return;
-  for (const [index, phase] of lesson.phases.entries()) {
-    const item = document.createElement('li');
-    const done = replay ? index < replay.index : phaseComplete(phase, progress);
-    item.textContent = phase.label;
-    if (done) {
-      item.dataset.state = 'done';
-      item.setAttribute('aria-label', `${phase.label}, abgeschlossen`);
-    }
-    if (phase === active) item.setAttribute('aria-current', 'step');
-    list.append(item);
-  }
-}
-
 function drawProgress() {
   const completed = course.filter((lesson) => lessonComplete(lesson, progress));
   const nextLesson = course.find((lesson) => !completed.includes(lesson));
@@ -174,16 +156,16 @@ function drawProgress() {
   if (kind === 'phase') {
     const index = lesson.phases.indexOf(phase);
     $('ready-title').textContent = lesson.title;
-    $('ready-details').textContent = `Schritt ${index + 1} von ${lesson.phases.length}. ${phase.label} · ${items.length} Aufgaben`;
+    $('ready-details').textContent = `${phase.label} von ${lesson.phases.length} · ${items.length} Aufgaben`;
     $('start-round').textContent = replay && index === 0 ? 'Wiederholung starten' : `Unterlektion starten`;
   } else {
     $('ready-title').textContent = 'Kurs abgeschlossen';
     $('ready-details').textContent = 'Du kannst jede abgeschlossene Station erneut üben.';
   }
-  drawPathSteps(kind === 'phase' ? lesson : undefined, phase);
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
 
-  for (const button of $('lessons').children) {
+  for (const station of $('lessons').children) {
+    const button = station.querySelector('button');
     const module = course.find(({ id }) => id === button.dataset.lesson);
     const done = completed.includes(module);
     const active = module === nextLesson;
@@ -193,7 +175,16 @@ function drawProgress() {
     button.setAttribute('aria-pressed', String(selected));
     button.disabled = running || (!done && !active);
     button.title = done ? 'Lektion wiederholen' : '';
-    button.lastElementChild.textContent = done ? 'Abgeschlossen' : active ? `${count}/${module.phases.length} Schritte` : 'Kommt danach';
+    button.lastElementChild.textContent = done ? 'Abgeschlossen' : active ? `${count}/${module.phases.length} Unterlektionen` : 'Kommt danach';
+    module.phases.forEach((unit, index) => {
+      const row = station.querySelector('ol').children[index];
+      const complete = phaseComplete(unit, progress);
+      row.dataset.state = complete ? 'done' : 'open';
+      const next = unit === phase;
+      if (next) row.setAttribute('aria-current', 'step');
+      else row.removeAttribute('aria-current');
+      row.lastElementChild.textContent = next ? (replay ? 'Wiederholung' : 'Als Nächstes') : complete ? '✓ Erledigt' : 'Offen';
+    });
   }
 }
 
@@ -520,7 +511,17 @@ function buildInterface() {
       showReady();
       $('ready-title').focus();
     };
-    $('lessons').append(button);
+    const station = document.createElement('div');
+    const list = document.createElement('ol');
+    list.className = 'station-units';
+    list.setAttribute('aria-label', `Unterlektionen · ${lesson.title}`);
+    for (const phase of lesson.phases) {
+      const row = document.createElement('li');
+      row.append(phase.label, document.createElement('span'));
+      list.append(row);
+    }
+    station.append(button, list);
+    $('lessons').append(station);
   }
   for (const [id, rule] of Object.entries(rules)) {
     const card = document.createElement('article');

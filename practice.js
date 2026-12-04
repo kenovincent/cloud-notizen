@@ -2,23 +2,23 @@ export const POINTS_PER_ANSWER = 10;
 
 export const DAILY_LIMIT = 8;
 const units = {
-  greetings: [['Hallo sagen', 'hello thanks'], ['Nach dem Befinden fragen', 'how-man how-woman']],
-  'intro-words': [['Vom Namen sprechen', 'word-schu word-esmak word-esmi'], ['Über Personen sprechen', 'word-ana word-enta'], ['Herkunft ausdrücken', 'word-men word-wen word-almanya']],
-  intro: [['Namen austauschen', 'your-name my-name'], ['Über Herkunft sprechen', 'from-where from-germany']],
-  'cafe-words': [['Getränke benennen', 'word-ahwe word-schay'], ['Einen Wunsch äußern', 'word-baddi word-ma']],
-  cafe: [['Wasser bestellen', 'water want-water'], ['Eine Bestellung ändern', 'want-coffee no-tea']],
+  greetings: ['hello thanks', 'how-man how-woman'],
+  'intro-words': ['word-schu word-esmak word-esmi', 'word-ana word-enta', 'word-men word-wen word-almanya'],
+  intro: ['your-name my-name', 'from-where from-germany'],
+  'cafe-words': ['word-ahwe word-schay', 'word-baddi word-ma'],
+  cafe: ['water want-water', 'want-coffee no-tea'],
 };
 
 export function buildCourse(lessons, translations, listening, dialogues) {
   const all = [...translations, ...listening, ...dialogues];
   return lessons.map(lesson => {
-    const phases = units[lesson.id].map(([label, ids]) => {
+    const phases = units[lesson.id].map((ids, index) => {
       const pairs = ids.split(' ');
       const find = (id, target, mode) => all.find(e => e.pair.id === id && e.target === target && e.mode === mode);
       const items = [...pairs.map((id,i) => find(id,'de', i % 2 ? 'listen' : undefined)),
         ...pairs.map(id => find(id,'lb')), ...pairs.map((id,i) => find(id,'de', i % 2 ? undefined : 'listen')),
         ...dialogues.filter(e => pairs.includes(e.pair.id))];
-      return { label, items, marker: `unit-${pairs[0]}:lb` };
+      return { label: `Unterlektion ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
     });
     return { ...lesson, phases };
   });
