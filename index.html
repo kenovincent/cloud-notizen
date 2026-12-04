@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=route">
+  <link rel="stylesheet" href="./trainer.css?v=atlas">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
@@ -85,9 +85,8 @@
       <p id="audio-status" class="status" role="status"></p>
       <section id="practice" class="practice-layout">
 
-        <section id="round-ready" class="card round-ready" aria-labelledby="ready-title">
-          <div class="postcard-window"><img src="./beirut-postkarte.jpg" alt="" width="1050" height="700"><span class="location"><svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-pin"></use></svg>Beirut</span></div>
-          <div class="postcard-body">
+        <section id="round-ready" class="card round-ready" aria-labelledby="daily-title">
+          <div class="daily-panel">
             <section aria-labelledby="daily-title">
               <h2 id="daily-title">Deine Tagesrunde</h2>
               <p id="daily-count"></p>
@@ -95,8 +94,9 @@
               <p id="daily-info" class="muted"></p>
               <button id="daily-start" class="button primary" type="button">Tagesrunde starten</button>
             </section>
-            <hr>
-
+            <div class="postcard-window"><img src="./beirut-postkarte.jpg" alt="" width="1050" height="700"><span class="location"><svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-pin"></use></svg>Beirut</span></div>
+          </div>
+          <div class="postcard-body lesson-panel">
             <p id="path-kicker" class="eyebrow">Dein Lernpfad</p>
             <h2 id="ready-title" tabindex="-1"></h2>
             <p id="ready-details"></p>
