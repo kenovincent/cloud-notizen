@@ -1,7 +1,8 @@
+import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
 import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=runden';
-import { buildCourse, calculateScore, getDueExercises, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=lernpfad';
+import { buildCourse, calculateScore, dailyItems, DAILY_LIMIT, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=daily';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -23,6 +24,10 @@ const ruleClips = {
   negation: [['Ma baddi schay', 'no-tea']],
 };
 
+const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: false });
+const dayKey = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+let memory = new Map();
+let counts = new Map();
 let db;
 let userId;
 let sessionVersion = 0;
@@ -116,15 +121,14 @@ function showView(view, focus = false) {
     if (selected) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
-  if (view === 'practice' && focus) updateExerciseAudio(true);
+  if (view === 'practice' && focus && current) updateExerciseAudio(true);
   else pronunciation.stop();
   $('page-title').textContent = titles[view];
   if (focus) $('page-title').focus();
 }
 
 function pathAction() {
-  const due = getDueExercises(allExercises, progress, reviewCards);
-  return nextPathAction(course, progress, due, replay);
+  return nextPathAction(course, progress, replay);
 }
 
 function drawPathSteps(lesson, active) {
@@ -149,13 +153,20 @@ function drawProgress() {
   const completed = course.filter((lesson) => lessonComplete(lesson, progress));
   const nextLesson = course.find((lesson) => !completed.includes(lesson));
   const action = pathAction();
+  const used = counts.get(dayKey()) ?? 0;
+  const daily = dailyItems(allExercises, progress, reviewCards, memory, used);
+  $('daily-count').textContent = `${used} von ${DAILY_LIMIT} Aufgaben heute bearbeitet`;
+  $('daily-progress').value = used;
+  $('daily-start').hidden = !daily.length || Boolean(replay);
+  $('daily-info').textContent = daily.length ? `${daily.length} Aufgaben stehen jetzt für dich bereit.`
+    : used === DAILY_LIMIT ? 'Tagesziel geschafft!' : 'Im Moment ist keine Aufgabe fällig.';
   const running = Boolean(current);
   const { lesson, phase, items, kind } = action;
   $('total-progress').textContent = `${completed.length} von ${course.length} Lektionen abgeschlossen`;
   $('course-progress').max = course.length;
   $('course-progress').value = completed.length;
   $('path-kicker').textContent = kind === 'phase'
-    ? `Lektion ${course.indexOf(lesson) + 1} · ${replay ? 'Wiederholung' : 'Nächste Etappe'}`
+    ? `Lektion ${course.indexOf(lesson) + 1} · ${replay ? 'Wiederholung' : 'Freiwillig weiterlernen'}`
     : kind === 'review' ? 'Wiederholung' : 'Alle Stationen geschafft';
   $('start-round').hidden = kind === 'done';
   $('start-round').disabled = running;
@@ -163,21 +174,11 @@ function drawProgress() {
   if (kind === 'phase') {
     const index = lesson.phases.indexOf(phase);
     $('ready-title').textContent = lesson.title;
-    $('ready-details').textContent = `Schritt ${index + 1} von ${lesson.phases.length}. ${phase.description}`;
-    $('start-round').textContent = replay && index === 0 ? 'Wiederholung starten' : `${phase.label} starten`;
-  } else if (kind === 'review') {
-    $('ready-title').textContent = 'Fällige Wiederholungen';
-    $('ready-details').textContent = lesson
-      ? `${items.length} fällige Aufgaben, bevor es mit „${lesson.title}“ weitergeht.`
-      : `${items.length} fällige Aufgaben aus den abgeschlossenen Lektionen.`;
-    $('start-round').textContent = 'Wiederholung starten';
+    $('ready-details').textContent = `Schritt ${index + 1} von ${lesson.phases.length}. ${phase.label} · ${items.length} Aufgaben`;
+    $('start-round').textContent = replay && index === 0 ? 'Wiederholung starten' : `Unterlektion starten`;
   } else {
     $('ready-title').textContent = 'Kurs abgeschlossen';
-    const nextDate = [...reviewCards.values()].map(({ due_at }) => Date.parse(due_at))
-      .filter((time) => time > Date.now()).sort((a, b) => a - b)[0];
-    const format = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
-    $('ready-details').textContent = nextDate ? `Nächste fällige Wiederholung am ${format.format(nextDate)}.`
-      : 'Wähle eine abgeschlossene Lektion, um sie noch einmal zu üben.';
+    $('ready-details').textContent = 'Du kannst jede abgeschlossene Station erneut üben.';
   }
   drawPathSteps(kind === 'phase' ? lesson : undefined, phase);
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
@@ -216,9 +217,10 @@ function drawReferences() {
     skills.className = 'word-skills';
     skills.setAttribute('aria-label', 'Lernfortschritt');
     const pairId = vocabularyPairs.get(key);
-    for (const [label, id] of [['Lesen', `${pairId}:de`], ['Hören', `listen-${pairId}:de`], ['Schreiben', `${pairId}:lb`]]) {
+    for (const [label, id] of [['Verstehen', `${pairId}:de`], ['Formulieren', `${pairId}:lb`]]) {
       const entry = document.createElement('li');
-      const level = wordSkill(id, progress, reviewCards);
+      const stored = memory.get(id)?.card;
+      const level = stored ? (stored.state === 1 || stored.state === 3 ? 'Wiederholen' : stored.scheduled_days >= 7 ? 'Gefestigt' : 'Geübt') : wordSkill(id, progress, reviewCards);
       entry.dataset.level = level;
       entry.textContent = `${label} · ${level}`;
       skills.append(entry);
@@ -298,7 +300,8 @@ function showReady() {
 
 function startRound(action) {
   if (pending || current || !action.items?.length) return;
-  const title = action.kind === 'review' ? 'Fällige Wiederholungen' : `${action.lesson.title} · ${action.phase.label}`;
+  if (action.kind === 'review') replay = undefined;
+  const title = action.kind === 'review' ? 'Tagesrunde' : `${action.lesson.title} · ${action.phase.label}`;
   round = { ...makeRound(crypto.randomUUID(), action.items, title), action, complete: false };
   $('round-summary').hidden = true;
   $('round-ready').hidden = true;
@@ -318,7 +321,7 @@ function endRound() {
     && (replay ? replay.index === replay.lesson.phases.length - 1 : lessonComplete(round.action.lesson, progress));
   $('round-summary').dataset.complete = String(round.complete);
   $('summary-kicker').textContent = completedLesson ? (replay ? 'Lektion wiederholt' : 'Lektion abgeschlossen')
-    : round.complete ? 'Schritt abgeschlossen' : 'Runde pausiert';
+    : round.complete ? (round.action.kind === 'review' ? 'Tagesrunde beendet' : 'Unterlektion abgeschlossen') : 'Runde pausiert';
   $('summary-title').textContent = round.title;
   $('summary-score').textContent = `${points} / ${round.items.length * POINTS_PER_ANSWER}`;
   $('summary-correct').textContent = correctCount;
@@ -395,7 +398,7 @@ async function submitAnswer(reveal) {
   const exercise = current;
   const submitted = answer.value.trim();
   const correct = !reveal && isCorrect(exercise, submitted);
-  if (!reveal && !correct) {
+  if (!reveal && !correct && round.action.kind !== 'review') {
     firstWrong ??= submitted;
     feedback.removeAttribute('data-result');
     requestAnimationFrame(() => { if (current === exercise && !finished) feedback.dataset.result = 'wrong'; });
@@ -404,8 +407,9 @@ async function submitAnswer(reveal) {
     answer.focus();
     return;
   }
-  const outcome = correct ? 'solved' : 'revealed';
+  
   const firstCorrect = correct && firstWrong === undefined && !usedHelp;
+  const outcome = firstCorrect ? 'solved' : 'revealed';
   const helped = usedHelp || (reveal && firstWrong === undefined);
   const account = userId;
   const version = sessionVersion;
@@ -415,25 +419,27 @@ async function submitAnswer(reveal) {
   $('logout').disabled = true;
   $('end-round').disabled = true;
   try {
-    if (!isSolved(exercise) && progress.get(exercise.id) !== outcome) {
-      const { error } = await db.from('language_progress').upsert({
-        owner_id: account,
-        exercise_id: exercise.id,
-        outcome,
-      }, { onConflict: 'owner_id,exercise_id,outcome', ignoreDuplicates: true });
-      if (error) throw error;
-    }
+    const key = skillId(exercise);
+    const step = round.queue[round.index];
+    step.token ??= crypto.randomUUID();
+    const previous = memory.get(key);
+    const now = new Date();
+    const card = scheduler.next(previous?.card ?? createEmptyCard(now), now, firstCorrect ? Rating.Good : Rating.Again).card;
+    const daily = round.action.kind === 'review';
+    const { data, error } = await db.rpc('save_trainer_attempt', {
+      p_token: step.token, p_exercise: exercise.id, p_skill: key, p_correct: firstCorrect,
+      p_daily: daily, p_card: card, p_revision: previous?.revision ?? 0,
+    });
+    if (error) throw error;
     if (version !== sessionVersion) return;
-    if (!round.queue[round.index].retry) {
-      const { data, error } = await db.rpc('record_language_review', {
-        p_exercise_id: exercise.id,
-        p_round_id: round.id,
-        p_correct: firstCorrect,
-      });
-      if (error || !data?.[0]) throw error ?? new Error('Review unavailable');
-      if (version !== sessionVersion) return;
-      reviewCards.set(exercise.id, data[0]);
+    if (data !== 'saved') {
+      pending = false;
+      await syncProgress(account, version);
+      if (data === 'limit') { showReady(); return; }
+      throw new Error('Review changed');
     }
+    memory.set(key, { card, revision: (previous?.revision ?? 0) + 1 });
+    if (daily) counts.set(dayKey(), (counts.get(dayKey()) ?? 0) + 1);
     recordAnswer(round, round.queue[round.index].retry ? correct && !usedHelp : firstCorrect,
       helped, firstWrong ?? (reveal ? '' : submitted));
     addProgress(exercise.id, outcome);
@@ -442,10 +448,10 @@ async function submitAnswer(reveal) {
     finished = true;
     if (exercise.mode) showTranscript();
     answer.readOnly = true;
-    feedback.dataset.result = correct ? 'correct' : 'solution';
+    feedback.dataset.result = firstCorrect ? 'correct' : 'solution';
     feedback.textContent = correct
-      ? `${firstCorrect && !round.queue[round.index].retry ? 'Richtig! +10 Punkte.' : 'Richtig!'} Musterlösung: ${exercise.pair[exercise.target]}`
-      : `So lautet die Lösung: ${exercise.pair[exercise.target]}`;
+      ? `${firstCorrect && !round.queue[round.index].retry ? 'Richtig! +10 Punkte.' : usedHelp ? 'Mit Hilfe · als nicht gewusst gewertet.' : 'Richtig!'} Musterlösung: ${exercise.pair[exercise.target]}`
+      : `${reveal ? 'Mit Hilfe' : 'Noch nicht gewusst'}. Musterlösung: ${exercise.pair[exercise.target]}`;
     $('lesson-progress').value = round.results.size;
     if (firstCorrect && !round.queue[round.index].retry) animate($('round-points'), 'pop');
     const last = round.index + 1 === round.queue.length;
@@ -471,12 +477,18 @@ async function submitAnswer(reveal) {
 
 async function syncProgress(account, version, initial = false) {
   try {
-    const [saved, reviews] = await Promise.all([
+    const today = dayKey();
+    const [saved, reviews, memories, attempts] = await Promise.all([
       db.from('language_progress').select('exercise_id, outcome').eq('owner_id', account),
       db.from('language_review_cards').select('exercise_id, stage, due_at').eq('owner_id', account),
+      db.from('trainer_memory').select('skill,card,revision').eq('owner_id', account),
+      db.from('trainer_attempts').select('token').eq('owner_id', account).eq('daily', true).eq('day', today),
     ]);
     if (version !== sessionVersion || pending) return;
     if (saved.error || reviews.error) throw saved.error ?? reviews.error;
+    if (memories.error || attempts.error) throw memories.error ?? attempts.error;
+    memory = new Map(memories.data.map(row => [row.skill,row]));
+    counts.set(today, attempts.data.length);
     for (const row of saved.data) addProgress(row.exercise_id, row.outcome);
     reviewCards = new Map(reviews.data.map((card) => [card.exercise_id, card]));
     if (initial || $('learn').hidden) {
@@ -540,6 +552,7 @@ function buildInterface() {
     $('rules').append(card);
   }
   for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view, true);
+  $('daily-start').onclick = () => startRound({kind: 'review', items: dailyItems(allExercises, progress, reviewCards, memory, counts.get(dayKey()) ?? 0)});
   $('start-round').onclick = () => startRound(pathAction());
   $('leave-replay').onclick = () => {
     replay = undefined;
@@ -548,7 +561,7 @@ function buildInterface() {
   };
   $('end-round').onclick = () => { if (!pending) endRound(); };
   $('back-to-lessons').onclick = () => {
-    if (replay && round.complete) {
+    if (replay && round.complete && round.action.kind === 'phase') {
       replay.index++;
       if (replay.index === replay.lesson.phases.length) replay = undefined;
     }
@@ -609,6 +622,8 @@ async function start() {
     const version = ++sessionVersion;
     userId = account;
     pronunciation.stop();
+    counts = new Map();
+    memory = new Map();
     progress = new Map();
     reviewCards = new Map();
     current = undefined;

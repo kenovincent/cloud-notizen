@@ -199,3 +199,9 @@ summary { font-weight: 760; cursor: pointer; }
   .path-steps { gap: 5px; }
   .path-steps li { padding: 4px 7px; }
 }
+
+#daily-count { margin-top: 12px; font-weight: 720; }
+#daily-progress { margin: 6px 0 10px; }
+#daily-start { margin-top: 12px; }
+.postcard-body > hr { margin: 24px 0 18px; border: 0; border-top: 1px dashed #a9b9ac; }
+#start-round.secondary::before { display: none; }

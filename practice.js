@@ -1,59 +1,68 @@
 export const POINTS_PER_ANSWER = 10;
 
+export const DAILY_LIMIT = 8;
+const units = {
+  greetings: [['Hallo sagen', 'hello thanks'], ['Nach dem Befinden fragen', 'how-man how-woman']],
+  'intro-words': [['Vom Namen sprechen', 'word-schu word-esmak word-esmi'], ['Über Personen sprechen', 'word-ana word-enta'], ['Herkunft ausdrücken', 'word-men word-wen word-almanya']],
+  intro: [['Namen austauschen', 'your-name my-name'], ['Über Herkunft sprechen', 'from-where from-germany']],
+  'cafe-words': [['Getränke benennen', 'word-ahwe word-schay'], ['Einen Wunsch äußern', 'word-baddi word-ma']],
+  cafe: [['Wasser bestellen', 'water want-water'], ['Eine Bestellung ändern', 'want-coffee no-tea']],
+};
+
 export function buildCourse(lessons, translations, listening, dialogues) {
-  return lessons.map((lesson) => {
-    const inLesson = ({ pair }) => pair.lesson === lesson.id;
-    const items = translations.filter(inLesson);
-    const phases = [
-      { id: 'lesen', label: 'Lesen', description: 'Lies die Umschrift und übersetze ins Deutsche.', items: items.filter(({ target }) => target === 'de') },
-      { id: 'hoeren', label: 'Hören', description: 'Hör zu und übersetze ins Deutsche. Die Umschrift kannst du bei Bedarf einblenden.', items: listening.filter(inLesson) },
-      { id: 'schreiben', label: 'Schreiben', description: 'Übersetze aus dem Kopf ins Libanesische.', items: items.filter(({ target }) => target === 'lb') },
-      { id: 'dialog', label: 'Mini-Dialog', description: 'Hör dein Gegenüber und antworte auf Libanesisch.', items: dialogues.filter(inLesson) },
-    ].filter(({ items }) => items.length).map((phase) => ({ ...phase, marker: `path-${lesson.id}-${phase.id}:lb` }));
+  const all = [...translations, ...listening, ...dialogues];
+  return lessons.map(lesson => {
+    const phases = units[lesson.id].map(([label, ids]) => {
+      const pairs = ids.split(' ');
+      const find = (id, target, mode) => all.find(e => e.pair.id === id && e.target === target && e.mode === mode);
+      const items = [...pairs.map((id,i) => find(id,'de', i % 2 ? 'listen' : undefined)),
+        ...pairs.map(id => find(id,'lb')), ...pairs.map((id,i) => find(id,'de', i % 2 ? undefined : 'listen')),
+        ...dialogues.filter(e => pairs.includes(e.pair.id))];
+      return { label, items, marker: `unit-${pairs[0]}:lb` };
+    });
     return { ...lesson, phases };
   });
 }
-
-export function getDueExercises(exercises, progress, cards, now = Date.now()) {
-  return exercises.filter(({ id }) => {
-    const card = cards.get(id);
-    return card ? Date.parse(card.due_at) <= now : progress.has(id);
-  }).sort((first, second) => {
-    const stageDifference = (cards.get(first.id)?.stage ?? 0) - (cards.get(second.id)?.stage ?? 0);
-    const a = Date.parse(cards.get(first.id)?.due_at) || 0;
-    const b = Date.parse(cards.get(second.id)?.due_at) || 0;
-    return stageDifference || a - b;
-  });
+export const skillId = e => `${e.pair.id}:${e.target}`;
+export function dailyItems(all, progress, legacy, memory, used, now = Date.now()) {
+  const groups = new Map();
+  for (const e of all) {
+    if (!progress.has(e.id)) continue;
+    const key = skillId(e);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
+  }
+  return [...groups].map(([key, formats]) => {
+    const row = memory.get(key);
+    const due = row ? Date.parse(row.card.due) : Math.min(...formats.map(e => Date.parse(legacy.get(e.id)?.due_at) || 0));
+    const exercise = formats[(row?.revision ?? Number(formats[0].target === 'de')) % formats.length];
+    return { exercise, due };
+  }).filter(item => item.due <= now).sort((a,b) => a.due-b.due)
+    .slice(0, Math.max(0, DAILY_LIMIT-used)).map(item => item.exercise);
 }
-
+function previouslyFinished(e, progress) {
+  const oldPhase = e.mode === 'dialogue' ? 'dialog' : e.mode === 'listen' ? 'hoeren' : e.target === 'lb' ? 'schreiben' : 'lesen';
+  return progress.get(e.id) === 'solved' || progress.has(`path-${e.pair.lesson}-${oldPhase}:lb`);
+}
 export function phaseComplete(phase, progress) {
-  return progress.get(phase.marker) === 'solved' || phase.items.every(({ id }) => progress.get(id) === 'solved');
+  return progress.get(phase.marker) === 'solved' || phase.items.every(e => previouslyFinished(e, progress));
 }
 
 export function lessonComplete(lesson, progress) {
   return lesson.phases.every((phase) => phaseComplete(phase, progress));
 }
 
-export function nextPathAction(course, progress, due, replay) {
+export function nextPathAction(course, progress, replay) {
   if (replay) {
     const phase = replay.lesson.phases[replay.index];
     return { kind: 'phase', lesson: replay.lesson, phase, items: phase.items };
   }
   const nextIndex = course.findIndex((lesson) => !lessonComplete(lesson, progress));
-  if (nextIndex < 0) return due.length ? { kind: 'review', items: due.slice(0, 5) } : { kind: 'done' };
-
+  if (nextIndex < 0) return { kind: 'done' };
   const lesson = course[nextIndex];
-  const previous = course[nextIndex - 1];
-  const marker = previous && `path-review-${previous.id}:lb`;
-  const started = lesson.phases.some((phase) => phaseComplete(phase, progress) || phase.items.some(({ id }) => progress.has(id)));
-  if (due.length && marker && !progress.has(marker) && !started) {
-    return { kind: 'review', items: due.slice(0, 5), marker, lesson };
-  }
-
-  const phase = lesson.phases.find((item) => !phaseComplete(item, progress));
-  const unseen = phase.items.filter(({ id }) => !progress.has(id));
-  const unresolved = phase.items.filter(({ id }) => progress.get(id) !== 'solved');
-  return { kind: 'phase', lesson, phase, items: unseen.length ? unseen : unresolved, marker: phase.marker };
+  const phase = lesson.phases.find(item => !phaseComplete(item, progress));
+  const items = phase.items.filter(e => !previouslyFinished(e, progress));
+  return { kind: 'phase', lesson, phase, items, marker: phase.marker };
 }
 
 export function wordSkill(id, progress, cards) {
@@ -81,7 +90,7 @@ export function recordAnswer(round, correct, helped, submitted) {
   }
   const status = helped ? 'supported' : correct ? 'correct' : 'incorrect';
   round.results.set(exercise.id, { exercise, status, submitted });
-  if (status !== 'correct') round.queue.push({ exercise, retry: true });
+  if (status !== 'correct' && round.action?.kind !== 'review') round.queue.push({ exercise, retry: true });
 }
 
 export function calculateScore(round) {

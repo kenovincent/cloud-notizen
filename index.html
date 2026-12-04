@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=postkarte">
+  <link rel="stylesheet" href="./trainer.css?v=daily">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
@@ -88,12 +88,21 @@
         <section id="round-ready" class="card round-ready" aria-labelledby="ready-title">
           <div class="postcard-window"><img src="./beirut-postkarte.jpg" alt="" width="1050" height="700"><span class="location"><svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-pin"></use></svg>Beirut</span></div>
           <div class="postcard-body">
+            <section aria-labelledby="daily-title">
+              <h2 id="daily-title">Deine Tagesrunde</h2>
+              <p id="daily-count"></p>
+              <progress id="daily-progress" max="8" value="0" aria-labelledby="daily-count"></progress>
+              <p id="daily-info" class="muted"></p>
+              <button id="daily-start" class="button primary" type="button">Tagesrunde starten</button>
+            </section>
+            <hr>
+
             <p id="path-kicker" class="eyebrow">Dein Lernpfad</p>
             <h2 id="ready-title" tabindex="-1"></h2>
             <p id="ready-details"></p>
             <ol id="path-steps" class="path-steps" aria-label="Schritte der Lektion"></ol>
             <div class="actions training-actions">
-              <button id="start-round" class="button primary" type="button">Weiter</button>
+              <button id="start-round" class="button secondary" type="button">Weiter</button>
               <button id="leave-replay" class="quiet-button" type="button" hidden>Zurück zum Lernpfad</button>
             </div>
           </div>
@@ -154,7 +163,7 @@
         </aside>
       </section>
       <section id="vocabulary" class="reference" hidden>
-        <p class="muted">Hier siehst du, wie gut du jedes Wort beim Lesen, Hören und Schreiben abrufst. „Gefestigt“ erreichst du nach mehreren richtigen Antworten in fälligen Wiederholungen.</p>
+        <p class="muted">Hier siehst du, wie gut du jedes Wort beim Verstehen und eigenen Formulieren abrufst. „Gefestigt“ zeigt einen längeren Wiederholungsabstand an.</p>
         <label class="search" for="vocab-search">Vokabeln suchen</label>
         <input id="vocab-search" class="search" type="search" placeholder="Deutsch oder Libanesisch">
         <p id="vocab-empty" class="empty" hidden></p>
@@ -172,6 +181,6 @@
       <p class="audio-credit">Aussprache mit synthetischer libanesischer Stimme.</p>
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=postkarte"></script>
+  <script type="module" src="./trainer.js?v=daily"></script>
 </body>
 </html>
