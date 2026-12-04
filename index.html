@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=atlas">
+  <link rel="stylesheet" href="./trainer.css?v=spiel">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
@@ -85,27 +85,16 @@
       <p id="audio-status" class="status" role="status"></p>
       <section id="practice" class="practice-layout">
 
-        <section id="round-ready" class="card round-ready" aria-labelledby="daily-title">
-          <div class="daily-panel">
-            <section aria-labelledby="daily-title">
-              <h2 id="daily-title">Deine Tagesrunde</h2>
-              <p id="daily-count"></p>
-              <progress id="daily-progress" max="8" value="0" aria-labelledby="daily-count"></progress>
-              <p id="daily-info" class="muted"></p>
-              <button id="daily-start" class="button primary" type="button">Tagesrunde starten</button>
-            </section>
-            <div class="postcard-window"><img src="./beirut-postkarte.jpg" alt="" width="1050" height="700"><span class="location"><svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-pin"></use></svg>Beirut</span></div>
-          </div>
-          <div class="postcard-body lesson-panel">
-            <p id="path-kicker" class="eyebrow">Dein Lernpfad</p>
-            <h2 id="ready-title" tabindex="-1"></h2>
-            <p id="ready-details"></p>
-            <div class="actions training-actions">
-              <button id="start-round" class="button secondary" type="button">Weiter</button>
-              <button id="leave-replay" class="quiet-button" type="button" hidden>Zurück zum Lernpfad</button>
-            </div>
-          </div>
-        </section>
+        <div id="round-ready" class="daily-garden">
+          <button id="daily-orb" type="button" aria-haspopup="dialog" aria-describedby="daily-meter"><span>Tagesrunde</span></button>
+          <progress id="daily-meter" class="sr-only" max="8" value="0" aria-label="Heute bearbeitete Aufgaben"></progress>
+        </div>
+        <dialog id="start-dialog" aria-labelledby="launch-title">
+          <form method="dialog"><button class="dismiss" aria-label="Schließen">×</button></form>
+          <h2 id="launch-title"></h2>
+          <p id="launch-detail"></p>
+          <a id="launch-link" class="button primary" target="_blank" rel="noopener">Starten</a>
+        </dialog>
         <section id="exercise" class="card exercise" aria-labelledby="prompt" hidden>
           <div class="round-strip">
             <span id="round-title"></span>
@@ -180,6 +169,6 @@
       <p class="audio-credit">Aussprache mit synthetischer libanesischer Stimme.</p>
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=route"></script>
+  <script type="module" src="./trainer.js?v=spiel"></script>
 </body>
 </html>

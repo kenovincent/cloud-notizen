@@ -127,41 +127,54 @@ function showView(view, focus = false) {
   if (focus) $('page-title').focus();
 }
 
-function pathAction() {
-  return nextPathAction(course, progress, replay);
+const launchDialog = $('start-dialog');
+function selectedRound(id) {
+  if (id === 'daily') return { kind: 'review', items: dailyItems(allExercises, progress, reviewCards, memory, counts.get(dayKey()) ?? 0) };
+  const next = nextPathAction(course, progress);
+  if (next.phase?.marker === id) return next;
+  for (const lesson of course) {
+    const index = lesson.phases.findIndex(unit => unit.marker === id);
+    if (index >= 0 && phaseComplete(lesson.phases[index], progress)) {
+      return nextPathAction(course, progress, { lesson, index });
+    }
+  }
+}
+
+function confirmStart(id) {
+  const action = selectedRound(id);
+  if (!action) return;
+  const daily = id === 'daily';
+  $('launch-title').textContent = daily ? 'Tagesrunde' : action.lesson.title;
+  const used = counts.get(dayKey()) ?? 0;
+  $('launch-detail').textContent = daily
+    ? `${used} von 8 heute erledigt. ${action.items.length ? action.items.length + ' Aufgaben bereit.' : 'Im Moment ist keine Aufgabe fällig.'}`
+    : `${action.phase.label} · ${action.items.length} Aufgaben`;
+  const link = $('launch-link');
+  const url = new URL(location.href);
+  url.searchParams.set('runde', id);
+  link.href = url.href;
+  link.hidden = !action.items.length;
+  launchDialog.showModal();
+  (link.hidden ? launchDialog.querySelector('button') : link).focus();
+}
+
+function returnToPath() {
+  const url = new URL(location.href);
+  url.searchParams.delete('runde');
+  location.replace(url.href);
 }
 
 function drawProgress() {
   const completed = course.filter((lesson) => lessonComplete(lesson, progress));
   const nextUnit = nextPathAction(course, progress).phase;
-  const action = pathAction();
   const used = counts.get(dayKey()) ?? 0;
-  const daily = dailyItems(allExercises, progress, reviewCards, memory, used);
-  $('daily-count').textContent = `${used} von ${DAILY_LIMIT} Aufgaben heute bearbeitet`;
-  $('daily-progress').value = used;
-  $('daily-start').hidden = !daily.length || Boolean(replay);
-  $('daily-info').textContent = daily.length ? `${daily.length} Aufgaben stehen jetzt für dich bereit.`
-    : used === DAILY_LIMIT ? 'Tagesziel geschafft!' : 'Im Moment ist keine Aufgabe fällig.';
+  $('daily-meter').value = used;
+  $('daily-meter').setAttribute('aria-valuetext', `${used} von ${DAILY_LIMIT} Aufgaben erledigt`);
+  $('daily-orb').style.setProperty('--sweep', `${used / DAILY_LIMIT * 360}deg`);
   const running = Boolean(current);
-  const { lesson, phase, items, kind } = action;
   $('total-progress').textContent = `${completed.length} von ${course.length} Lektionen abgeschlossen`;
   $('course-progress').max = course.length;
   $('course-progress').value = completed.length;
-  $('path-kicker').textContent = kind === 'phase'
-    ? `Lektion ${course.indexOf(lesson) + 1} · ${replay ? 'Wiederholung' : 'Freiwillig weiterlernen'}`
-    : kind === 'review' ? 'Wiederholung' : 'Alle Stationen geschafft';
-  $('start-round').hidden = kind === 'done';
-  $('start-round').disabled = running;
-  $('leave-replay').hidden = !replay;
-  if (kind === 'phase') {
-    const index = lesson.phases.indexOf(phase);
-    $('ready-title').textContent = lesson.title;
-    $('ready-details').textContent = `${phase.label} von ${lesson.phases.length} · ${items.length} Aufgaben`;
-    $('start-round').textContent = replay && index === 0 ? 'Wiederholung starten' : `Starten`;
-  } else {
-    $('ready-title').textContent = 'Kurs abgeschlossen';
-    $('ready-details').textContent = 'Du kannst jede abgeschlossene Station erneut üben.';
-  }
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
 
   for (const [stationIndex, station] of [...$('lessons').children].entries()) {
@@ -332,7 +345,7 @@ function endRound() {
     row.append(prompt, mark, detail);
     list.append(row);
   }
-  $('back-to-lessons').textContent = round.complete ? 'Weiter' : 'Zur Übersicht';
+  $('back-to-lessons').textContent = 'Zum Lernpfad';
   drawProgress();
   $('summary-title').focus();
 }
@@ -419,7 +432,7 @@ async function submitAnswer(reveal) {
     if (data !== 'saved') {
       pending = false;
       await syncProgress(account, version);
-      if (data === 'limit') { showReady(); return; }
+      if (data === 'limit') { returnToPath(); return; }
       throw new Error('Review changed');
     }
     memory.set(key, { card, revision: (previous?.revision ?? 0) + 1 });
@@ -481,6 +494,15 @@ async function syncProgress(account, version, initial = false) {
       showView('practice');
       showReady();
       $('learn').hidden = false;
+      const id = new URLSearchParams(location.search).get('runde');
+      if (id) {
+        const action = selectedRound(id);
+        if (!action?.items.length) { returnToPath(); return; }
+        if (action.kind === 'phase' && !action.marker) replay = { lesson: action.lesson, index: action.lesson.phases.indexOf(action.phase) };
+        document.body.classList.add('round-window');
+        document.title = action.lesson?.title ?? 'Tagesrunde';
+        startRound(action);
+      }
     } else {
       drawProgress();
     }
@@ -499,15 +521,14 @@ function buildInterface() {
     const list = document.createElement('ol');
     list.className = 'station-units';
     list.setAttribute('aria-label', `Lernpunkte · ${lesson.title}`);
-    for (const [index, unit] of lesson.phases.entries()) {
+    for (const unit of lesson.phases) {
       const row = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'lesson';
       button.onclick = () => {
         if (pending || current) return;
-        replay = phaseComplete(unit, progress) ? { lesson, index } : undefined;
-        startRound(pathAction());
+        confirmStart(unit.marker);
       };
       row.append(button);
       list.append(row);
@@ -545,21 +566,17 @@ function buildInterface() {
     $('rules').append(card);
   }
   for (const tab of tabs) tab.onclick = () => showView(tab.dataset.view, true);
-  $('daily-start').onclick = () => startRound({kind: 'review', items: dailyItems(allExercises, progress, reviewCards, memory, counts.get(dayKey()) ?? 0)});
-  $('start-round').onclick = () => startRound(pathAction());
-  $('leave-replay').onclick = () => {
-    replay = undefined;
-    showReady();
-    $('ready-title').focus();
+  const sounds = $('practice-sounds');
+  try { sounds.checked = localStorage.getItem('trainer-game-sounds') !== 'off'; } catch {}
+  sounds.onchange = () => {
+    try { localStorage.setItem('trainer-game-sounds', sounds.checked ? 'on' : 'off'); } catch {}
   };
+  $('daily-orb').onclick = () => confirmStart('daily');
+  $('launch-link').onclick = () => launchDialog.close();
   $('end-round').onclick = () => { if (!pending) endRound(); };
   $('back-to-lessons').onclick = () => {
-    if (replay && round.complete && round.action.kind === 'phase') {
-      replay.index++;
-      if (!replay.lesson.phases[replay.index] || !phaseComplete(replay.lesson.phases[replay.index], progress)) replay = undefined;
-    }
-    showReady();
-    $('ready-title').focus();
+    window.close();
+    returnToPath();
   };
   $('vocab-search').oninput = drawReferences;
   $('answer-form').onsubmit = (event) => {
@@ -622,6 +639,8 @@ async function start() {
     current = undefined;
     round = undefined;
     replay = undefined;
+    if (launchDialog.open) launchDialog.close();
+    document.body.classList.remove('round-window');
     $('signin').hidden = Boolean(account);
     $('learn').hidden = true;
     $('logout').hidden = !account;

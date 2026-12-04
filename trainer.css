@@ -229,3 +229,42 @@ summary { font-weight: 760; cursor: pointer; }
   .daily-panel > section { padding: 22px; }
   .daily-panel #daily-count { margin-top: 12px; }
 }
+
+/* The day and the stations form one continuous learning path. */
+#practice { display: block; max-width: 760px; margin-inline: auto; }
+.daily-garden {
+  display: grid; place-items: center; padding: 28px 16px;
+  background: linear-gradient(90deg, #fff4d5e0, #fffbeba8 45%, #e5f3e3a8), url('./beirut-postkarte.jpg') center 62% / cover;
+  border: 1px solid #d5dac5; border-radius: 26px; isolation: isolate;
+}
+#daily-orb {
+  width: 168px; aspect-ratio: 1; padding: 9px; border: 4px solid #fffaf0;
+  border-radius: 50%; background: conic-gradient(from 0deg, #eb9d32 var(--sweep,0deg), #c8d8c6 0);
+  box-shadow: 0 5px 0 #63806d66, 0 12px 24px #38544338;
+}
+#daily-orb span {
+  display: grid; place-items: center; height: 100%; border: 3px solid #fff8df; border-radius: inherit;
+  color: #fffaf0; background: radial-gradient(at 25% 15%, #347e69, #145447 84%);
+  font: 650 1.52rem var(--display);
+}
+#daily-orb:active { transform: translateY(2px); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#practice aside { margin-top: 16px; border-radius: 24px; padding: clamp(20px,4vw,36px); }
+#practice aside h2 { margin-bottom: 22px; }
+.lessons section { background: linear-gradient(90deg,transparent 46px, color-mix(in srgb,var(--station-color) 7%,transparent) 46px); border-radius: 16px; }
+.lessons h3 { font-family: var(--display); font-size: 1.22rem; padding-right: 12px; }
+#start-dialog { color: var(--ink); width: min(340px,calc(100% - 32px)); padding: 30px; border: 1px solid #c9d6c6; border-radius: 24px; background: #fffdf6; box-shadow: 0 18px 60px #19393638; }
+#start-dialog::backdrop { background: #173c3766; }
+#start-dialog h2 { font-size: 1.8rem; padding-right: 22px; }
+#launch-detail { margin: 10px 0 18px; color: var(--muted); }
+#launch-link { text-decoration: none; }
+.dismiss { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border: 0; background: transparent; font-size: 1.5rem; }
+.round-window .workspace-head, .round-window .site-header, .round-window #practice aside, .round-window .audio-credit { display: none; }
+.round-window { min-height: 100vh; background: radial-gradient(at 15% 0%, #fff0cf, transparent 52%), #edf4eb; }
+.round-window main { max-width: 650px; }
+.round-window .card { border-radius: 24px; box-shadow: 0 6px 0 #d9e3d6; }
+@media (prefers-reduced-motion: no-preference) {
+  #start-dialog[open] { animation: arrive .17s ease-out; }
+  #daily-orb { transition: transform .16s ease; }
+  #daily-orb:hover { transform: translateY(-2px); }
+}
