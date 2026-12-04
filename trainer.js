@@ -133,7 +133,7 @@ function pathAction() {
 
 function drawProgress() {
   const completed = course.filter((lesson) => lessonComplete(lesson, progress));
-  const nextLesson = course.find((lesson) => !completed.includes(lesson));
+  const nextUnit = nextPathAction(course, progress).phase;
   const action = pathAction();
   const used = counts.get(dayKey()) ?? 0;
   const daily = dailyItems(allExercises, progress, reviewCards, memory, used);
@@ -164,26 +164,18 @@ function drawProgress() {
   }
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
 
-  for (const station of $('lessons').children) {
-    const button = station.querySelector('button');
-    const module = course.find(({ id }) => id === button.dataset.lesson);
-    const done = completed.includes(module);
-    const active = module === nextLesson;
-    const selected = replay ? module === replay.lesson : active;
-    const count = module.phases.filter((phase) => phaseComplete(phase, progress)).length;
-    button.dataset.state = done ? 'done' : active ? 'active' : 'locked';
-    button.setAttribute('aria-pressed', String(selected));
-    button.disabled = running || (!done && !active);
-    button.title = done ? 'Lektion wiederholen' : '';
-    button.lastElementChild.textContent = done ? 'Abgeschlossen' : active ? `${count}/${module.phases.length} Unterlektionen` : 'Kommt danach';
+  for (const [stationIndex, station] of [...$('lessons').children].entries()) {
+    const module = course[stationIndex];
+    const buttons = station.querySelectorAll('button');
     module.phases.forEach((unit, index) => {
-      const row = station.querySelector('ol').children[index];
-      const complete = phaseComplete(unit, progress);
-      row.dataset.state = complete ? 'done' : 'open';
-      const next = unit === phase;
-      if (next) row.setAttribute('aria-current', 'step');
-      else row.removeAttribute('aria-current');
-      row.lastElementChild.textContent = next ? (replay ? 'Wiederholung' : 'Als Nächstes') : complete ? '✓ Erledigt' : 'Offen';
+      const button = buttons[index];
+      const done = phaseComplete(unit, progress);
+      const next = unit === nextUnit;
+      button.dataset.state = done ? 'done' : next ? 'active' : 'locked';
+      button.disabled = running || (!done && !next);
+      button.lastElementChild.textContent = done ? 'Abgeschlossen' : next ? 'Als Nächstes' : 'Kommt danach';
+      if (next) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
     });
   }
 }
@@ -500,27 +492,29 @@ async function syncProgress(account, version, initial = false) {
 
 function buildInterface() {
   for (const lesson of course) {
-    const button = document.createElement('button');
-    const name = document.createElement('span');
-    button.className = 'lesson';
-    button.dataset.lesson = lesson.id;
-    name.textContent = lesson.title;
-    button.append(name, document.createElement('span'));
-    button.onclick = () => {
-      replay = lessonComplete(lesson, progress) ? { lesson, index: 0 } : undefined;
-      showReady();
-      $('ready-title').focus();
-    };
-    const station = document.createElement('div');
+    const station = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.textContent = lesson.title;
     const list = document.createElement('ol');
     list.className = 'station-units';
     list.setAttribute('aria-label', `Unterlektionen · ${lesson.title}`);
-    for (const phase of lesson.phases) {
+    for (const [index, unit] of lesson.phases.entries()) {
       const row = document.createElement('li');
-      row.append(phase.label, document.createElement('span'));
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'lesson';
+      const label = document.createElement('span');
+      label.textContent = unit.label;
+      button.append(label, document.createElement('span'));
+      button.onclick = () => {
+        if (pending || current) return;
+        replay = phaseComplete(unit, progress) ? { lesson, index } : undefined;
+        startRound(pathAction());
+      };
+      row.append(button);
       list.append(row);
     }
-    station.append(button, list);
+    station.append(heading, list);
     $('lessons').append(station);
   }
   for (const [id, rule] of Object.entries(rules)) {
@@ -564,7 +558,7 @@ function buildInterface() {
   $('back-to-lessons').onclick = () => {
     if (replay && round.complete && round.action.kind === 'phase') {
       replay.index++;
-      if (replay.index === replay.lesson.phases.length) replay = undefined;
+      if (!replay.lesson.phases[replay.index] || !phaseComplete(replay.lesson.phases[replay.index], progress)) replay = undefined;
     }
     showReady();
     $('ready-title').focus();
