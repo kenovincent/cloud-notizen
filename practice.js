@@ -18,7 +18,7 @@ export function buildCourse(lessons, translations, listening, dialogues) {
       const items = [...pairs.map((id,i) => find(id,'de', i % 2 ? 'listen' : undefined)),
         ...pairs.map(id => find(id,'lb')), ...pairs.map((id,i) => find(id,'de', i % 2 ? undefined : 'listen')),
         ...dialogues.filter(e => pairs.includes(e.pair.id))];
-      return { label: `Unterlektion ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
+      return { label: `Abschnitt ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
     });
     return { ...lesson, phases };
   });

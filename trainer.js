@@ -2,7 +2,7 @@ import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-f
 import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=runden';
-import { buildCourse, calculateScore, dailyItems, DAILY_LIMIT, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=stationen';
+import { buildCourse, calculateScore, dailyItems, DAILY_LIMIT, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=route';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -157,7 +157,7 @@ function drawProgress() {
     const index = lesson.phases.indexOf(phase);
     $('ready-title').textContent = lesson.title;
     $('ready-details').textContent = `${phase.label} von ${lesson.phases.length} · ${items.length} Aufgaben`;
-    $('start-round').textContent = replay && index === 0 ? 'Wiederholung starten' : `Unterlektion starten`;
+    $('start-round').textContent = replay && index === 0 ? 'Wiederholung starten' : `Starten`;
   } else {
     $('ready-title').textContent = 'Kurs abgeschlossen';
     $('ready-details').textContent = 'Du kannst jede abgeschlossene Station erneut üben.';
@@ -173,7 +173,8 @@ function drawProgress() {
       const next = unit === nextUnit;
       button.dataset.state = done ? 'done' : next ? 'active' : 'locked';
       button.disabled = running || (!done && !next);
-      button.lastElementChild.textContent = done ? 'Abgeschlossen' : next ? 'Als Nächstes' : 'Kommt danach';
+      const status = done ? 'Abgeschlossen · Wiederholen' : next ? 'Starten' : 'Gesperrt';
+      button.setAttribute('aria-label', `${module.title}, ${unit.label}, ${status}`);
       if (next) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
     });
@@ -304,7 +305,7 @@ function endRound() {
     && (replay ? replay.index === replay.lesson.phases.length - 1 : lessonComplete(round.action.lesson, progress));
   $('round-summary').dataset.complete = String(round.complete);
   $('summary-kicker').textContent = completedLesson ? (replay ? 'Lektion wiederholt' : 'Lektion abgeschlossen')
-    : round.complete ? (round.action.kind === 'review' ? 'Tagesrunde beendet' : 'Unterlektion abgeschlossen') : 'Runde pausiert';
+    : round.complete ? (round.action.kind === 'review' ? 'Tagesrunde beendet' : 'Abschnitt abgeschlossen') : 'Runde pausiert';
   $('summary-title').textContent = round.title;
   $('summary-score').textContent = `${points} / ${round.items.length * POINTS_PER_ANSWER}`;
   $('summary-correct').textContent = correctCount;
@@ -497,15 +498,12 @@ function buildInterface() {
     heading.textContent = lesson.title;
     const list = document.createElement('ol');
     list.className = 'station-units';
-    list.setAttribute('aria-label', `Unterlektionen · ${lesson.title}`);
+    list.setAttribute('aria-label', `Lernpunkte · ${lesson.title}`);
     for (const [index, unit] of lesson.phases.entries()) {
       const row = document.createElement('li');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'lesson';
-      const label = document.createElement('span');
-      label.textContent = unit.label;
-      button.append(label, document.createElement('span'));
       button.onclick = () => {
         if (pending || current) return;
         replay = phaseComplete(unit, progress) ? { lesson, index } : undefined;
