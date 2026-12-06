@@ -1,6 +1,6 @@
 export const POINTS_PER_ANSWER = 10;
 
-export const DAILY_LIMIT = 8;
+export const ROUND_SIZE = 8;
 const units = {
   greetings: ['hello thanks', 'how-man how-woman'],
   'intro-words': ['word-schu word-esmak word-esmi', 'word-ana word-enta', 'word-men word-wen word-almanya'],
@@ -24,7 +24,7 @@ export function buildCourse(lessons, translations, listening, dialogues) {
   });
 }
 export const skillId = e => `${e.pair.id}:${e.target}`;
-export function dailyItems(all, progress, legacy, memory, used, now = Date.now()) {
+export function dailyItems(all, progress, legacy, memory, now = Date.now()) {
   const groups = new Map();
   for (const e of all) {
     if (!progress.has(e.id)) continue;
@@ -38,8 +38,25 @@ export function dailyItems(all, progress, legacy, memory, used, now = Date.now()
     const exercise = formats[(row?.revision ?? Number(formats[0].target === 'de')) % formats.length];
     return { exercise, due };
   }).filter(item => item.due <= now).sort((a,b) => a.due-b.due)
-    .slice(0, Math.max(0, DAILY_LIMIT-used)).map(item => item.exercise);
+    .map(item => item.exercise);
 }
+// Keep the initial rounds fixed. Only missed first attempts enter the retry rounds.
+export function pathRounds(path) {
+  const initial = path.initial_tasks;
+  const retries = initial.filter((_, index) => path.answers[index] === false);
+  const rounds = [];
+  let offset = 0;
+  for (const [tasks, retry] of [[initial, false], [retries, true]]) {
+    for (let i = 0; i < tasks.length; i += ROUND_SIZE) {
+      const ids = tasks.slice(i, i + ROUND_SIZE);
+      const answered = Math.max(0, Math.min(ids.length, path.answers.length - offset));
+      rounds.push({ ids, offset, answered, retry, done: answered === ids.length });
+      offset += ids.length;
+    }
+  }
+  return rounds;
+}
+
 function previouslyFinished(e, progress) {
   const oldPhase = e.mode === 'dialogue' ? 'dialog' : e.mode === 'listen' ? 'hoeren' : e.target === 'lb' ? 'schreiben' : 'lesen';
   return progress.get(e.id) === 'solved' || progress.has(`path-${e.pair.lesson}-${oldPhase}:lb`);

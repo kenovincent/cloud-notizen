@@ -2,7 +2,7 @@ import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-f
 import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=runden';
-import { buildCourse, calculateScore, dailyItems, DAILY_LIMIT, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=route';
+import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=tagespfad';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -27,7 +27,15 @@ const ruleClips = {
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: false });
 const dayKey = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
 let memory = new Map();
-let counts = new Map();
+const exercisesById = new Map(allExercises.map(e => [e.id, e]));
+let paths = [];
+let todayPath;
+function nextDailyIndex() {
+  return todayPath ? pathRounds(todayPath).findIndex(r => !r.done) : -1;
+}
+function dailyId(index) {
+  return `daily-${todayPath.day}-${index + 1}`;
+}
 let db;
 let userId;
 let sessionVersion = 0;
@@ -129,9 +137,15 @@ function showView(view, focus = false) {
 
 const launchDialog = $('start-dialog');
 function selectedRound(id) {
-  if (id === 'daily') return { kind: 'review', items: dailyItems(allExercises, progress, reviewCards, memory, counts.get(dayKey()) ?? 0) };
+  const index = nextDailyIndex();
+  if (index >= 0 && (id === dailyId(index) || id === 'daily')) {
+    const part = pathRounds(todayPath)[index];
+    return { kind: 'review', title: `Tagesrunde ${index + 1}`, day: todayPath.day,
+      offset: part.offset, answered: part.answered, retryRound: part.retry,
+      items: part.ids.map(id => exercisesById.get(id)) };
+  }
   const next = nextPathAction(course, progress);
-  if (next.phase?.marker === id) return next;
+  if (index < 0 && next.phase?.marker === id) return next;
   for (const lesson of course) {
     const index = lesson.phases.findIndex(unit => unit.marker === id);
     if (index >= 0 && phaseComplete(lesson.phases[index], progress)) {
@@ -143,11 +157,10 @@ function selectedRound(id) {
 function confirmStart(id) {
   const action = selectedRound(id);
   if (!action) return;
-  const daily = id === 'daily';
-  $('launch-title').textContent = daily ? 'Tagesrunde' : action.lesson.title;
-  const used = counts.get(dayKey()) ?? 0;
+  const daily = action.kind === 'review';
+  $('launch-title').textContent = daily ? action.title : action.lesson.title;
   $('launch-detail').textContent = daily
-    ? `${used} von 8 heute erledigt. ${action.items.length ? action.items.length + ' Aufgaben bereit.' : 'Im Moment ist keine Aufgabe fällig.'}`
+    ? `${action.answered} von ${action.items.length} bearbeitet${action.retryRound ? ' · Zweiter Versuch' : ''}`
     : `${action.phase.label} · ${action.items.length} Aufgaben`;
   const link = $('launch-link');
   const url = new URL(location.href);
@@ -167,31 +180,76 @@ function returnToPath() {
 function drawProgress() {
   const completed = course.filter((lesson) => lessonComplete(lesson, progress));
   const nextUnit = nextPathAction(course, progress).phase;
-  const used = counts.get(dayKey()) ?? 0;
-  $('daily-meter').value = used;
-  $('daily-meter').setAttribute('aria-valuetext', `${used} von ${DAILY_LIMIT} Aufgaben erledigt`);
-  $('daily-orb').style.setProperty('--sweep', `${used / DAILY_LIMIT * 360}deg`);
   const running = Boolean(current);
   $('total-progress').textContent = `${completed.length} von ${course.length} Lektionen abgeschlossen`;
   $('course-progress').max = course.length;
   $('course-progress').value = completed.length;
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
 
-  for (const [stationIndex, station] of [...$('lessons').children].entries()) {
-    const module = course[stationIndex];
-    const buttons = station.querySelectorAll('button');
-    module.phases.forEach((unit, index) => {
-      const button = buttons[index];
-      const done = phaseComplete(unit, progress);
-      const next = unit === nextUnit;
-      button.dataset.state = done ? 'done' : next ? 'active' : 'locked';
-      button.disabled = running || (!done && !next);
-      const status = done ? 'Abgeschlossen · Wiederholen' : next ? 'Starten' : 'Gesperrt';
-      button.setAttribute('aria-label', `${module.title}, ${unit.label}, ${status}`);
-      if (next) button.setAttribute('aria-current', 'step');
-      else button.removeAttribute('aria-current');
-    });
+  drawPath(nextUnit, running);
+}
+
+function drawPath(nextUnit, running) {
+  const container = $('lessons');
+  const fragment = document.createDocumentFragment();
+  function section(title, color) {
+    const station = document.createElement('section');
+    station.style.setProperty('--station-color', color);
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const list = document.createElement('ol');
+    list.className = 'station-units';
+    list.setAttribute('aria-label', title);
+    station.append(heading, list);
+    fragment.append(station);
+    return list;
   }
+  function point(list, label, state, id) {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'lesson';
+    button.dataset.state = state;
+    button.disabled = !id || running;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    if (state === 'active') button.setAttribute('aria-current', 'step');
+    if (id) button.onclick = () => confirmStart(id);
+    row.append(button);
+    list.append(row);
+  }
+  const active = nextDailyIndex();
+  function dailySections(anchor) {
+    let inserted = false;
+    for (const path of paths.filter(path => path.anchor === anchor)) {
+      const today = path.day === todayPath.day;
+      const rounds = pathRounds(path);
+      if (!rounds.some(part => today || part.done)) continue;
+      const date = new Intl.DateTimeFormat('de-DE', {day:'numeric', month:'short', timeZone:'UTC'}).format(new Date(path.day));
+      const list = section(today ? 'Heute wiederholen' : `Wiederholt am ${date}`, '#316a89');
+      rounds.forEach((part, i) => {
+        if (!today && !part.done) return;
+        const enabled = today && i === active;
+        const state = part.done ? 'done' : enabled ? 'active' : 'locked';
+        point(list, `Tagesrunde ${i+1} · ${part.answered} von ${part.ids.length} bearbeitet`, state, enabled ? dailyId(i) : null);
+      });
+      inserted = true;
+    }
+    return inserted;
+  }
+  for (const lesson of course) {
+    let list;
+    for (const unit of lesson.phases) {
+      if (dailySections(unit.marker)) list = undefined;
+      list ??= section(lesson.title, ['#166c61', '#74519a', '#a44c34', '#336d9e', '#896519'][course.indexOf(lesson)]);
+      const done = phaseComplete(unit, progress);
+      const next = unit === nextUnit && active < 0;
+      point(list, `${lesson.title}, ${unit.label}, ${done ? 'Wiederholen' : next ? 'Starten' : 'Gesperrt'}`,
+        done ? 'done' : next ? 'active' : 'locked', done || next ? unit.marker : null);
+    }
+  }
+  dailySections('end');
+  container.replaceChildren(fragment);
 }
 
 function drawReferences() {
@@ -290,7 +348,6 @@ function showReady() {
   round = undefined;
   $('round-summary').hidden = true;
   $('exercise').hidden = true;
-  $('round-ready').hidden = false;
   pronunciation.stop();
   drawProgress();
 }
@@ -298,10 +355,17 @@ function showReady() {
 function startRound(action) {
   if (pending || current || !action.items?.length) return;
   if (action.kind === 'review') replay = undefined;
-  const title = action.kind === 'review' ? 'Tagesrunde' : `${action.lesson.title} · ${action.phase.label}`;
+  const title = action.kind === 'review' ? action.title : `${action.lesson.title} · ${action.phase.label}`;
   round = { ...makeRound(crypto.randomUUID(), action.items, title), action, complete: false };
+  if (action.kind === 'review') {
+    for (let i = 0; i < action.answered; i++) {
+      const correct = todayPath.answers[action.offset + i];
+      recordAnswer(round, correct, false, '');
+      round.results.get(action.items[i].id).resumed = true;
+      round.index++;
+    }
+  }
   $('round-summary').hidden = true;
-  $('round-ready').hidden = true;
   $('exercise').hidden = false;
   drawExercise(true);
   drawProgress();
@@ -339,9 +403,13 @@ function endRound() {
       : exercise.pair[exercise.target === 'lb' ? 'de' : 'lb'];
     mark.className = 'result-mark';
     mark.textContent = { correct: 'Richtig · +10 Punkte', incorrect: 'Erste Antwort falsch', supported: 'Mit Lösungshilfe' }[status];
+    if (result.resumed && status !== 'correct') mark.textContent = 'Noch nicht selbstständig gelöst';
     const response = submitted && status !== 'correct' ? `Deine Antwort: ${submitted} · ` : '';
     const retry = status !== 'correct' && recalled ? ' · Bei der Wiederholung richtig' : '';
     detail.textContent = `${response}Musterlösung: ${exercise.pair[exercise.target]}${retry}`;
+    if (round.action.kind === 'review' && status !== 'correct') {
+      detail.textContent += round.action.retryRound ? ' · Wird an einem späteren Tag wiederholt.' : ' · Zweiter Versuch folgt im Tagespfad.';
+    }
     row.append(prompt, mark, detail);
     list.append(row);
   }
@@ -423,20 +491,21 @@ async function submitAnswer(reveal) {
     const now = new Date();
     const card = scheduler.next(previous?.card ?? createEmptyCard(now), now, firstCorrect ? Rating.Good : Rating.Again).card;
     const daily = round.action.kind === 'review';
-    const { data, error } = await db.rpc('save_trainer_attempt', {
+    const { data, error } = await db.rpc(daily ? 'answer_trainer_path' : 'save_trainer_attempt', {
       p_token: step.token, p_exercise: exercise.id, p_skill: key, p_correct: firstCorrect,
-      p_daily: daily, p_card: card, p_revision: previous?.revision ?? 0,
+      ...(daily ? { p_day: round.action.day, p_position: round.action.offset + round.index } : { p_daily: false }),
+      p_card: card, p_revision: previous?.revision ?? 0,
     });
     if (error) throw error;
     if (version !== sessionVersion) return;
     if (data !== 'saved') {
       pending = false;
       await syncProgress(account, version);
-      if (data === 'limit') { returnToPath(); return; }
+      if (daily || data === 'limit') { returnToPath(); return; }
       throw new Error('Review changed');
     }
     memory.set(key, { card, revision: (previous?.revision ?? 0) + 1 });
-    if (daily) counts.set(dayKey(), (counts.get(dayKey()) ?? 0) + 1);
+    if (daily) todayPath.answers[round.action.offset + round.index] = firstCorrect;
     recordAnswer(round, round.queue[round.index].retry ? correct && !usedHelp : firstCorrect,
       helped, firstWrong ?? (reveal ? '' : submitted));
     addProgress(exercise.id, outcome);
@@ -475,19 +544,41 @@ async function submitAnswer(reveal) {
 async function syncProgress(account, version, initial = false) {
   try {
     const today = dayKey();
-    const [saved, reviews, memories, attempts] = await Promise.all([
+    const [saved, reviews, memories, attempts, plans] = await Promise.all([
       db.from('language_progress').select('exercise_id, outcome').eq('owner_id', account),
       db.from('language_review_cards').select('exercise_id, stage, due_at').eq('owner_id', account),
       db.from('trainer_memory').select('skill,card,revision').eq('owner_id', account),
-      db.from('trainer_attempts').select('token').eq('owner_id', account).eq('daily', true).eq('day', today),
+      db.from('trainer_attempts').select('exercise,correct').eq('owner_id', account).eq('daily', true).eq('day', today).order('practiced_at'),
+      db.from('trainer_paths').select('day,anchor,initial_tasks,answers').eq('owner_id', account).order('day', {ascending:false}).limit(730),
     ]);
     if (version !== sessionVersion || pending) return;
     if (saved.error || reviews.error) throw saved.error ?? reviews.error;
     if (memories.error || attempts.error) throw memories.error ?? attempts.error;
     memory = new Map(memories.data.map(row => [row.skill,row]));
-    counts.set(today, attempts.data.length);
+    if (plans.error) throw plans.error;
     for (const row of saved.data) addProgress(row.exercise_id, row.outcome);
     reviewCards = new Map(reviews.data.map((card) => [card.exercise_id, card]));
+    const history = plans.data.reverse();
+    let plan = history.find(path => path.day === today);
+    if (!plan) {
+      const past = new Map();
+      for (const attempt of attempts.data) {
+        const exercise = exercisesById.get(attempt.exercise);
+        if (exercise) past.set(skillId(exercise), attempt);
+      }
+      const due = dailyItems(allExercises, progress, reviewCards, memory).filter(e => !past.has(skillId(e)));
+      const {data, error} = await db.rpc('open_trainer_path', {
+        p_day: today, p_anchor: nextPathAction(course, progress).phase?.marker ?? 'end',
+        p_tasks: [...Array.from(past.values(), a => a.exercise), ...due.map(e => e.id)],
+        p_prior: Array.from(past.values(), a => a.correct),
+      }).single();
+      if (error) throw error;
+      if (version !== sessionVersion || pending) return;
+      plan = data;
+      history.push(plan);
+    }
+    paths = history;
+    todayPath = plan;
     if (initial || $('learn').hidden) {
       replay = undefined;
       $('vocab-search').value = '';
@@ -514,28 +605,6 @@ async function syncProgress(account, version, initial = false) {
 }
 
 function buildInterface() {
-  for (const lesson of course) {
-    const station = document.createElement('section');
-    const heading = document.createElement('h3');
-    heading.textContent = lesson.title;
-    const list = document.createElement('ol');
-    list.className = 'station-units';
-    list.setAttribute('aria-label', `Lernpunkte · ${lesson.title}`);
-    for (const unit of lesson.phases) {
-      const row = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'lesson';
-      button.onclick = () => {
-        if (pending || current) return;
-        confirmStart(unit.marker);
-      };
-      row.append(button);
-      list.append(row);
-    }
-    station.append(heading, list);
-    $('lessons').append(station);
-  }
   for (const [id, rule] of Object.entries(rules)) {
     const card = document.createElement('article');
     const title = document.createElement('h2');
@@ -571,7 +640,6 @@ function buildInterface() {
   sounds.onchange = () => {
     try { localStorage.setItem('trainer-game-sounds', sounds.checked ? 'on' : 'off'); } catch {}
   };
-  $('daily-orb').onclick = () => confirmStart('daily');
   $('launch-link').onclick = () => launchDialog.close();
   $('end-round').onclick = () => { if (!pending) endRound(); };
   $('back-to-lessons').onclick = returnToPath;
@@ -629,7 +697,8 @@ async function start() {
     const version = ++sessionVersion;
     userId = account;
     pronunciation.stop();
-    counts = new Map();
+    paths = [];
+    todayPath = undefined;
     memory = new Map();
     progress = new Map();
     reviewCards = new Map();
@@ -646,7 +715,7 @@ async function start() {
   });
 
   setInterval(() => {
-    if (userId && !$('learn').hidden) drawProgress();
+    if (userId && !pending && !current && todayPath?.day !== dayKey()) syncProgress(userId, sessionVersion);
   }, 60000);
   window.addEventListener('focus', () => {
     if (userId && !pending && !$('learn').hidden) syncProgress(userId, sessionVersion);
