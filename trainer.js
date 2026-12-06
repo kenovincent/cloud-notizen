@@ -574,10 +574,7 @@ function buildInterface() {
   $('daily-orb').onclick = () => confirmStart('daily');
   $('launch-link').onclick = () => launchDialog.close();
   $('end-round').onclick = () => { if (!pending) endRound(); };
-  $('back-to-lessons').onclick = () => {
-    window.close();
-    returnToPath();
-  };
+  $('back-to-lessons').onclick = returnToPath;
   $('vocab-search').oninput = drawReferences;
   $('answer-form').onsubmit = (event) => {
     event.preventDefault();
