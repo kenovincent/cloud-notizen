@@ -1,7 +1,7 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
 import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
 import { projectUrl, publishableKey } from './trainer-config.js';
-import { createPronunciation } from './pronunciation.js?v=runden';
+import { createPronunciation } from './pronunciation.js?v=klar';
 import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=tagespfad';
 
 const $ = (id) => document.getElementById(id);
@@ -181,7 +181,7 @@ function drawProgress() {
   const completed = course.filter((lesson) => lessonComplete(lesson, progress));
   const nextUnit = nextPathAction(course, progress).phase;
   const running = Boolean(current);
-  $('total-progress').textContent = `${completed.length} von ${course.length} Lektionen abgeschlossen`;
+  $('total-progress').textContent = `${completed.length} / ${course.length} Stationen`;
   $('course-progress').max = course.length;
   $('course-progress').value = completed.length;
   if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
@@ -192,11 +192,18 @@ function drawProgress() {
 function drawPath(nextUnit, running) {
   const container = $('lessons');
   const fragment = document.createDocumentFragment();
-  function section(title, color) {
+  function section(title, color, icon) {
     const station = document.createElement('section');
     station.style.setProperty('--station-color', color);
     const heading = document.createElement('h3');
-    heading.textContent = title;
+    const ns = 'http://www.w3.org/2000/svg';
+    const badge = document.createElementNS(ns, 'svg');
+    const glyph = document.createElementNS(ns, 'use');
+    glyph.setAttribute('href', `#icon-${icon}`);
+    badge.setAttribute('class', 'control-icon station-icon');
+    badge.setAttribute('aria-hidden', 'true');
+    badge.append(glyph);
+    heading.append(badge, document.createTextNode(title));
     const list = document.createElement('ol');
     list.className = 'station-units';
     list.setAttribute('aria-label', title);
@@ -226,7 +233,7 @@ function drawPath(nextUnit, running) {
       const rounds = pathRounds(path);
       if (!rounds.some(part => today || part.done)) continue;
       const date = new Intl.DateTimeFormat('de-DE', {day:'numeric', month:'short', timeZone:'UTC'}).format(new Date(path.day));
-      const list = section(today ? 'Heute wiederholen' : `Wiederholt am ${date}`, '#316a89');
+      const list = section(today ? 'Heute wiederholen' : `Wiederholt am ${date}`, '#316a89', 'repeat');
       rounds.forEach((part, i) => {
         if (!today && !part.done) return;
         const enabled = today && i === active;
@@ -241,7 +248,8 @@ function drawPath(nextUnit, running) {
     let list;
     for (const unit of lesson.phases) {
       if (dailySections(unit.marker)) list = undefined;
-      list ??= section(lesson.title, ['#166c61', '#74519a', '#a44c34', '#336d9e', '#896519'][course.indexOf(lesson)]);
+      list ??= section(lesson.title, ['#166c61', '#74519a', '#a44c34', '#336d9e', '#896519'][course.indexOf(lesson)],
+        ({ greetings: 'chat', 'intro-words': 'cards', intro: 'pin', 'cafe-words': 'cards', cafe: 'cup' })[lesson.id]);
       const done = phaseComplete(unit, progress);
       const next = unit === nextUnit && active < 0;
       point(list, `${lesson.title}, ${unit.label}, ${done ? 'Wiederholen' : next ? 'Starten' : 'Gesperrt'}`,
@@ -287,7 +295,7 @@ function drawReferences() {
   }
   const empty = $('vocab-empty');
   empty.hidden = matches.length > 0;
-  empty.textContent = learnedWords.size ? 'Keine passenden Vokabeln gefunden.' : 'Hier erscheinen deine ersten Vokabeln, sobald du eine Aufgabe löst oder die Lösung aufdeckst.';
+  empty.textContent = learnedWords.size ? 'Keine passenden Vokabeln gefunden.' : 'Deine ersten Wörter erscheinen nach dem Üben.';
 
   const practiced = new Set(allExercises.filter(isSolved).flatMap((exercise) => exercise.pair.rules ?? []));
   for (const badge of $('rules').querySelectorAll('[data-rule]')) {
@@ -313,18 +321,19 @@ function drawExercise(focus = false) {
   $('round-title').textContent = round.title;
   const isListening = current.mode === 'listen';
   const isDialogue = current.mode === 'dialogue';
-  $('translation-direction').textContent = isListening ? 'Hören → Deutsch'
-    : isDialogue ? 'Gespräch → Libanesisch' : current.target === 'lb' ? 'Deutsch → Libanesisch' : 'Libanesisch → Deutsch';
+  $('exercise').dataset.mode = isListening ? 'listen' : isDialogue ? 'dialogue' : 'translate';
+  $('translation-direction').hidden = isListening || isDialogue;
+  $('translation-direction').textContent = current.target === 'lb' ? 'Deutsch → Libanesisch' : 'Libanesisch → Deutsch';
   $('position').textContent = item.retry ? 'Noch einmal' : `${round.index + 1} / ${round.items.length}`;
   $('lesson-progress').max = round.items.length;
   $('lesson-progress').value = round.results.size;
-  $('prompt').textContent = isListening ? 'Was hörst du?' : current.scene?.title ?? current.pair[current.target === 'lb' ? 'de' : 'lb'];
-  $('context').textContent = isListening ? 'Hör zu und übersetze ins Deutsche.' : current.scene?.cue ?? current.pair.context ?? '';
+  $('prompt').textContent = isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb'];
+  $('context').textContent = isListening || isDialogue ? '' : current.pair.context ?? '';
   $('answer-label').textContent = isDialogue ? 'Deine Antwort auf Libanesisch' : 'Deine Übersetzung';
   $('show-transcript').hidden = !current.mode;
   $('exercise-transcript').hidden = true;
   $('exercise-transcript').textContent = '';
-  answer.placeholder = current.target === 'lb' ? 'In lateinischen Buchstaben' : '';
+  answer.placeholder = current.target === 'lb' ? 'Auf Libanesisch (Umschrift)' : 'Auf Deutsch';
   const seen = learnedVocabulary();
   const { id, words } = current.pair;
   const newSentence = words.length > 1 && !progress.has(`${id}:lb`) && !progress.has(`${id}:de`);
@@ -387,9 +396,7 @@ function endRound() {
   $('summary-score').textContent = `${points} / ${round.items.length * POINTS_PER_ANSWER}`;
   $('summary-correct').textContent = correctCount;
   $('summary-practice').textContent = difficult.length;
-  $('summary-details').textContent = results.length === round.items.length
-    ? 'Pro Aufgabe gibt es 10 Punkte für die erste richtige Antwort ohne Lösungshilfe.'
-    : `${results.length} von ${round.items.length} Aufgaben bearbeitet. Jede erste richtige Antwort ohne Hilfe bringt 10 Punkte.`;
+  $('summary-details').textContent = round.complete ? '' : `${results.length} / ${round.items.length} bearbeitet`;
   const list = $('summary-results');
   list.replaceChildren();
   for (const result of results) {
@@ -467,7 +474,7 @@ async function submitAnswer(reveal) {
     firstWrong ??= submitted;
     feedback.removeAttribute('data-result');
     requestAnimationFrame(() => { if (current === exercise && !finished) feedback.dataset.result = 'wrong'; });
-    feedback.textContent = 'Das passt noch nicht. Versuch es noch einmal oder zeig dir die Lösung an.';
+    feedback.textContent = 'Versuch es noch einmal.';
     tone('wrong');
     answer.focus();
     return;
@@ -515,7 +522,8 @@ async function submitAnswer(reveal) {
     if (exercise.mode) showTranscript();
     answer.readOnly = true;
     feedback.dataset.result = firstCorrect ? 'correct' : 'solution';
-    feedback.textContent = correct
+    feedback.textContent = firstCorrect && normalize(submitted) === normalize(exercise.pair[exercise.target])
+      ? 'Richtig!' : correct
       ? `${firstCorrect && !round.queue[round.index].retry ? 'Richtig! +10 Punkte.' : usedHelp ? 'Mit Hilfe · als nicht gewusst gewertet.' : 'Richtig!'} Musterlösung: ${exercise.pair[exercise.target]}`
       : `${reveal ? 'Mit Hilfe' : 'Noch nicht gewusst'}. Musterlösung: ${exercise.pair[exercise.target]}`;
     $('lesson-progress').value = round.results.size;

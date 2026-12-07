@@ -268,3 +268,19 @@ summary { font-weight: 760; cursor: pointer; }
   #daily-orb { transition: transform .16s ease; }
   #daily-orb:hover { transform: translateY(-2px); }
 }
+
+/* Keep playback prominent and the translation task close to the answer. */
+.round-strip { gap: .75rem; }
+#end-round { display: inline-grid; place-items: center; margin: 0; border-radius: 50%; }
+#round-title { flex: 1; font-size: .94rem; }
+.exercise-meta { justify-content: flex-end; }
+#translation-direction { margin-right: auto; }
+#context:empty, #summary-details:empty { display: none; }
+#exercise[data-mode="listen"] #listen { width: 68px; height: 68px; background: #ffe09b; color: #413413; border-color: #b38a3b; box-shadow: 0 3px 0 #d9b866; }
+#exercise[data-mode="listen"] #listen svg { width: 30px; height: 30px; }
+#show-transcript { margin-left: .5rem; border-color: transparent; background: transparent; text-decoration: underline; text-underline-offset: .2em; }
+#prompt:focus:not(:focus-visible) { outline: none; }
+#practice aside .lessons { margin-top: 0; }
+
+.lessons h3 { display: flex; align-items: center; gap: .6rem; }
+.station-icon { flex-shrink: 0; box-sizing: content-box; padding: 6px; border-radius: 40% 50% 44% 48%; color: var(--station-color); background: color-mix(in srgb, var(--station-color) 12%, white); transform: rotate(-5deg); }

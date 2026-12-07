@@ -90,7 +90,7 @@ export function createPronunciation(showStatus) {
         startPending();
       } else {
         context.resume().then(startPending).catch(() => {
-          if (pending) showStatus('Tippe auf den Lautsprecher, um den Ton zu starten.');
+          if (pending) showStatus('');
         });
       }
     } catch {
@@ -105,7 +105,7 @@ export function createPronunciation(showStatus) {
     if (!AudioContext) {
       showStatus('Audio ist in diesem Browser gerade nicht verfügbar.');
     } else if (context?.state !== 'running') {
-      showStatus('Tippe auf den Lautsprecher, um den Ton zu starten.');
+      showStatus('');
     } else {
       startPending();
     }

@@ -7,10 +7,13 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=spiel">
+  <link rel="stylesheet" href="./trainer.css?v=klar">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="icon-cup" viewBox="0 0 24 24"><path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Zm13 1h2a2 2 0 0 1 0 4h-2M3 22h17M8 7c-2-2 2-2 0-5m5 5c-2-2 2-2 0-5"/></symbol>
+    <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M20 11c0 5-4 8-9 8l-6 2 1-4a8 8 0 1 1 14-6ZM8 10h.1m5 0h.1m-5 3c1 2 4 2 5 0"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
     <symbol id="icon-volume" viewBox="0 0 24 24">
       <path d="m11 5-6 4H2v6h3l6 4V5Zm4 4a4.2 4.2 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12"/>
     </symbol>
@@ -57,9 +60,7 @@
     <section id="signin" class="login-layout" hidden>
       <div class="welcome">
         <img class="welcome-art" src="./beirut-postkarte.jpg" alt="">
-        <p class="eyebrow">Libanesisches Arabisch</p>
-        <h1>Deine ersten Sätze auf Libanesisch.</h1>
-        <p class="intro">Übe kurze Übersetzungen in beide Richtungen. Alles Libanesische steht in lateinischen Buchstaben.</p>
+        <h1>Marhaba!</h1>
       </div>
       <form id="login" class="card login-card">
         <h2>Anmelden</h2>
@@ -73,7 +74,6 @@
     <section id="learn" hidden>
       <div class="workspace-head">
         <div>
-          <p class="eyebrow">Libanesisches Arabisch</p>
           <h1 id="page-title" tabindex="-1">Dein Lernpfad</h1>
         </div>
         <div class="course-progress"><svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-flag"></use></svg>
@@ -93,7 +93,7 @@
         </dialog>
         <section id="exercise" class="card exercise" aria-labelledby="prompt" hidden>
           <div class="round-strip">
-            <span id="round-title"></span>
+            <button id="end-round" class="button secondary icon-button" type="button" aria-label="Runde pausieren" title="Runde pausieren"><svg class="control-icon" aria-hidden="true"><use href="#icon-pause"></use></svg></button><span id="round-title"></span>
             <span id="round-points" class="points-chip"></span>
           </div>
           <div class="exercise-meta"><span id="translation-direction" class="eyebrow"></span><span id="position"></span></div>
@@ -103,11 +103,11 @@
           <button id="listen" class="button icon-button secondary" type="button" aria-label="Anhören" title="Anhören" hidden>
             <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-volume"></use></svg>
           </button>
-          <span id="new-words" class="new-words" hidden>Neu · Aussprache anhören</span>
-          <button id="show-transcript" class="button secondary transcript-button" type="button" aria-controls="exercise-transcript" hidden>Umschrift zeigen</button>
+          <span id="new-words" class="new-words" hidden>Neu</span>
+          <button id="show-transcript" class="button secondary transcript-button" type="button" aria-controls="exercise-transcript" hidden>Umschrift</button>
           <p id="exercise-transcript" class="transcript" role="status" hidden></p>
           <form id="answer-form">
-            <label id="answer-label" for="answer">Deine Übersetzung</label>
+            <label class="sr-only" id="answer-label" for="answer">Deine Übersetzung</label>
             <input id="answer" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" required>
             <div class="actions">
               <button id="check" class="button icon-button primary" type="submit" aria-label="Prüfen" title="Prüfen">
@@ -120,7 +120,7 @@
           <button id="next" class="button icon-button primary" type="button" aria-label="Weiter" title="Weiter" hidden>
             <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-next"></use></svg>
           </button>
-          <button id="end-round" class="quiet-button" type="button">Runde pausieren</button>
+
         </section>
         <section id="round-summary" class="card round-summary" aria-labelledby="summary-title" hidden>
           <span class="summary-seal" aria-hidden="true"><svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-award"></use></svg></span>
@@ -128,8 +128,8 @@
           <h2 id="summary-title" tabindex="-1"></h2>
           <div class="scoreboard">
             <div><strong id="summary-score"></strong><span>Punkte</span></div>
-            <div><strong id="summary-correct"></strong><span>Beim ersten Versuch richtig</span></div>
-            <div><strong id="summary-practice"></strong><span>Mit Fehler oder Hilfe</span></div>
+            <div><strong id="summary-correct"></strong><span>Direkt richtig</span></div>
+            <div><strong id="summary-practice"></strong><span>Mit Fehler / Hilfe</span></div>
           </div>
           <p id="summary-details" class="muted"></p>
           <ul id="summary-results" class="summary-results"></ul>
@@ -138,7 +138,7 @@
           </div>
         </section>
         <aside aria-label="Lektionen">
-          <h2 class="section-caption">Deine Stationen</h2>
+          
           <div id="lessons" class="lessons"></div>
           <label class="sound-toggle">
             <input id="practice-sounds" type="checkbox" checked>
@@ -147,24 +147,23 @@
         </aside>
       </section>
       <section id="vocabulary" class="reference" hidden>
-        <p class="muted">Hier siehst du, wie gut du jedes Wort beim Verstehen und eigenen Formulieren abrufst. „Gefestigt“ zeigt einen längeren Wiederholungsabstand an.</p>
-        <label class="search" for="vocab-search">Vokabeln suchen</label>
-        <input id="vocab-search" class="search" type="search" placeholder="Deutsch oder Libanesisch">
+        <label class="sr-only" for="vocab-search">Vokabeln suchen</label>
+        <input id="vocab-search" class="search" type="search" placeholder="Vokabel suchen …">
         <p id="vocab-empty" class="empty" hidden></p>
         <dl id="word-list" class="word-list"></dl>
       </section>
       <section id="grammar" class="reference" hidden>
-        <p class="muted">Die Regeln hinter den Übungen. „Geübt“ zeigt, welche Regeln in deinen gelösten Aufgaben vorkamen.</p>
         <div id="rules" class="rules"></div>
         <details class="card writing">
-          <summary>Zur Umschrift</summary>
+          <summary>Umschrift und Aussprache</summary>
+          <p>Die Hörbeispiele verwenden eine synthetische Stimme.</p>
           <p>Wir verwenden lateinische Buchstaben ohne Ziffern. <strong>sch</strong> klingt wie in „Schule“. Ein geschriebenes <strong>h</strong> steht hier vereinfacht auch für einen kräftigeren Laut aus dem Rachen. Bei <strong>ahwe</strong> beginnt das Wort oft mit einem kurzen Stimmabsatz.</p>
           <p>Die Umschrift ist vereinfacht. Häufige Varianten wie <strong>shukran</strong> für <strong>schukran</strong> werden bei den passenden Übungen ebenfalls akzeptiert.</p>
         </details>
       </section>
-      <p class="audio-credit">Aussprache mit synthetischer libanesischer Stimme.</p>
+      
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=tagespfad"></script>
+  <script type="module" src="./trainer.js?v=klar"></script>
 </body>
 </html>
