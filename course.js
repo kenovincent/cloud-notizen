@@ -118,7 +118,25 @@ export const dialogueExercises = scenes.map(({ id, title, says, answer, cue }) =
   };
 });
 
-export const allExercises = [...exercises, ...listeningExercises, ...dialogueExercises];
+const spokenWords = {
+  hello: ['مرحبا'],
+  'word-ana': ['أنا'],
+  'your-name': ['شو اسمك', 'شو إسمك'],
+  'word-schay': ['شاي'],
+  'want-water': ['بدي مي', 'بدي ميه'],
+};
+
+export const speakingExercises = pairs.filter(pair => spokenWords[pair.id]).map(pair => ({
+  id: `speak-${pair.id}:lb`, target: 'lb', mode: 'speak', pair, transcripts: spokenWords[pair.id],
+}));
+
+export function matchesSpeech(exercise, transcript) {
+  const clean = value => value.normalize('NFKC').replace(/[\u064B-\u065F\u0670ـ]/gu, '')
+    .replace(/[إأآ]/gu, 'ا').replace(/[\p{P}]+/gu, ' ').trim().toLowerCase().replace(/\s+/gu, ' ');
+  return [...exercise.transcripts, exercise.pair.lb].some(word => clean(word) === clean(transcript));
+}
+
+export const allExercises = [...exercises, ...listeningExercises, ...dialogueExercises, ...speakingExercises];
 
 export function normalize(value) {
   return value.toLowerCase()

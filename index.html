@@ -106,6 +106,8 @@
           <span id="new-words" class="new-words" hidden>Neu</span>
           <button id="show-transcript" class="button secondary transcript-button" type="button" aria-controls="exercise-transcript" hidden>Umschrift</button>
           <p id="exercise-transcript" class="transcript" role="status" hidden></p>
+          <button id="speak" class="button primary" type="button" aria-label="Aufnahme starten" hidden><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/></svg> Sprechen</button>
+          <p id="speech-status" role="status" hidden></p>
           <form id="answer-form">
             <label class="sr-only" id="answer-label" for="answer">Deine Übersetzung</label>
             <input id="answer" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" required>
@@ -164,6 +166,6 @@
       
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=klar"></script>
+  <script type="module" src="./trainer.js?v=sprechen"></script>
 </body>
 </html>

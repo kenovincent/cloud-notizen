@@ -1,8 +1,8 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
-import { allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=hoeren';
+import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=sprechen';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=klar';
-import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=tagespfad';
+import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=sprechen';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -11,7 +11,7 @@ const answer = $('answer');
 const feedback = $('feedback');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = { practice: 'Dein Lernpfad', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
-const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises);
+const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises, speakingExercises);
 const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
 const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
 const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
@@ -74,7 +74,7 @@ function playbackClip() {
 
 function updateExerciseAudio(autoplay = false, delay = 0) {
   const hasLebanese = current && (current.target === 'de' || current.mode === 'dialogue' || finished);
-  $('listen').hidden = !current || (!hasLebanese && !newMaterial);
+  $('listen').hidden = !current || (!hasLebanese && !newMaterial && current.mode !== 'speak');
   $('new-words').hidden = !current || !newMaterial || finished;
   const audioLabel = current?.mode === 'dialogue' && finished ? 'Antwort anhören' : 'Anhören';
   $('listen').title = audioLabel;
@@ -85,6 +85,11 @@ function updateExerciseAudio(autoplay = false, delay = 0) {
 
 function playExercise() {
   if (!current || pending) return;
+  if (recognition) {
+    stopSpeaking();
+    $('speak').disabled = false;
+    $('speech-status').textContent = '';
+  }
   if (!current.mode && current.target === 'lb' && !finished) usedHelp = true;
   pronunciation.play(playbackClip());
 }
@@ -305,7 +310,53 @@ function drawReferences() {
   }
 }
 
+const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+let recognition;
+function stopSpeaking() {
+  const active = recognition;
+  recognition = undefined;
+  if (active) active.abort();
+}
+function speak() {
+  if (!Recognition || recognition || current?.mode !== 'speak' || finished || pending) return;
+  pronunciation.stop();
+  const status = $('speech-status');
+  const mic = $('speak');
+  const active = new Recognition();
+  recognition = active;
+  active.lang = 'ar-LB';
+  active.continuous = false;
+  active.interimResults = false;
+  active.maxAlternatives = 1;
+  mic.disabled = true;
+  status.textContent = 'Ich höre zu …';
+  const reset = () => {
+    if (recognition !== active) return false;
+    recognition = undefined;
+    mic.disabled = false;
+    return true;
+  };
+  active.onresult = event => {
+    const result = event.results[event.resultIndex];
+    if (!result?.isFinal || !result[0]?.transcript?.trim() || !reset()) return;
+    status.textContent = '';
+    submitAnswer(false, result[0].transcript.trim());
+  };
+  active.onerror = event => {
+    if (!reset()) return;
+    status.textContent = ({
+      'not-allowed': 'Erlaube den Mikrofonzugriff und versuche es erneut.',
+      'audio-capture': 'Kein Mikrofon verfügbar.',
+      'no-speech': 'Nichts gehört. Versuche es erneut.',
+      'language-not-supported': 'Arabische Spracherkennung ist hier nicht verfügbar.',
+    })[event.error] ?? 'Spracherkennung nicht verfügbar. Versuche es erneut.';
+  };
+  active.onend = () => { if (reset()) status.textContent = 'Nichts erkannt. Versuche es erneut.'; };
+  try { active.start(); } catch { reset(); status.textContent = 'Die Aufnahme konnte nicht starten.'; }
+}
+
 function drawExercise(focus = false) {
+  stopSpeaking();
   const item = round.queue[round.index];
   current = item.exercise;
   firstWrong = undefined;
@@ -319,18 +370,26 @@ function drawExercise(focus = false) {
   feedback.textContent = '';
   feedback.removeAttribute('data-result');
   $('round-title').textContent = round.title;
+  const speaking = current.mode === 'speak';
+  $('speak').hidden = !speaking;
+  $('speak').disabled = !Recognition;
+  $('speech-status').hidden = !speaking;
+  $('speech-status').textContent = speaking && !Recognition ? 'Dieser Browser unterstützt keine Spracherkennung.' : '';
+  answer.hidden = speaking;
+  answer.required = !speaking;
+  $('check').hidden = speaking;
   const isListening = current.mode === 'listen';
   const isDialogue = current.mode === 'dialogue';
   $('exercise').dataset.mode = isListening ? 'listen' : isDialogue ? 'dialogue' : 'translate';
-  $('translation-direction').hidden = isListening || isDialogue;
+  $('translation-direction').hidden = speaking || isListening || isDialogue;
   $('translation-direction').textContent = current.target === 'lb' ? 'Deutsch → Libanesisch' : 'Libanesisch → Deutsch';
   $('position').textContent = item.retry ? 'Noch einmal' : `${round.index + 1} / ${round.items.length}`;
   $('lesson-progress').max = round.items.length;
   $('lesson-progress').value = round.results.size;
-  $('prompt').textContent = isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb'];
+  $('prompt').textContent = speaking ? `Sag „${current.pair.lb.replace(/[!?.]+$/, '')}“.` : isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb'];
   $('context').textContent = isListening || isDialogue ? '' : current.pair.context ?? '';
   $('answer-label').textContent = isDialogue ? 'Deine Antwort auf Libanesisch' : 'Deine Übersetzung';
-  $('show-transcript').hidden = !current.mode;
+  $('show-transcript').hidden = speaking || !current.mode;
   $('exercise-transcript').hidden = true;
   $('exercise-transcript').textContent = '';
   answer.placeholder = current.target === 'lb' ? 'Auf Libanesisch (Umschrift)' : 'Auf Deutsch';
@@ -381,6 +440,7 @@ function startRound(action) {
 }
 
 function endRound() {
+  stopSpeaking();
   const { correctCount, results, points } = calculateScore(round);
   const difficult = results.filter(({ status }) => status !== 'correct');
   current = undefined;
@@ -411,7 +471,7 @@ function endRound() {
     mark.className = 'result-mark';
     mark.textContent = { correct: 'Richtig · +10 Punkte', incorrect: 'Erste Antwort falsch', supported: 'Mit Lösungshilfe' }[status];
     if (result.resumed && status !== 'correct') mark.textContent = 'Noch nicht selbstständig gelöst';
-    const response = submitted && status !== 'correct' ? `Deine Antwort: ${submitted} · ` : '';
+    const response = exercise.mode !== 'speak' && submitted && status !== 'correct' ? `Deine Antwort: ${submitted} · ` : '';
     const retry = status !== 'correct' && recalled ? ' · Bei der Wiederholung richtig' : '';
     detail.textContent = `${response}Musterlösung: ${exercise.pair[exercise.target]}${retry}`;
     if (round.action.kind === 'review' && status !== 'correct') {
@@ -465,18 +525,20 @@ async function advance() {
   }
 }
 
-async function submitAnswer(reveal) {
-  if (!current || finished || pending || (!reveal && !answer.value.trim())) return;
+async function submitAnswer(reveal, transcript) {
+  const spoken = current?.mode === 'speak';
+  const submitted = spoken ? transcript ?? '' : answer.value.trim();
+  if (!current || finished || pending || (!reveal && !submitted)) return;
   const exercise = current;
-  const submitted = answer.value.trim();
-  const correct = !reveal && isCorrect(exercise, submitted);
+  stopSpeaking();
+  const correct = !reveal && (spoken ? matchesSpeech(exercise, submitted) : isCorrect(exercise, submitted));
   if (!reveal && !correct && round.action.kind !== 'review') {
     firstWrong ??= submitted;
     feedback.removeAttribute('data-result');
     requestAnimationFrame(() => { if (current === exercise && !finished) feedback.dataset.result = 'wrong'; });
     feedback.textContent = 'Versuch es noch einmal.';
     tone('wrong');
-    answer.focus();
+    (spoken ? $('speak') : answer).focus();
     return;
   }
   
@@ -519,7 +581,8 @@ async function submitAnswer(reveal) {
     drawProgress();
     drawReferences();
     finished = true;
-    if (exercise.mode) showTranscript();
+    if (spoken) { $('speak').disabled = true; $('speech-status').textContent = ''; }
+    else if (exercise.mode) showTranscript();
     answer.readOnly = true;
     feedback.dataset.result = firstCorrect ? 'correct' : 'solution';
     feedback.textContent = firstCorrect && normalize(submitted) === normalize(exercise.pair[exercise.target])
@@ -663,6 +726,8 @@ function buildInterface() {
     showTranscript();
     answer.focus();
   };
+  $('speak').onclick = speak;
+  window.addEventListener('pagehide', stopSpeaking);
   $('next').onclick = advance;
   $('listen').onclick = playExercise;
   document.addEventListener('click', () => pronunciation.unlock(), { capture: true });
@@ -703,6 +768,7 @@ async function start() {
     const account = session?.user.id;
     if (event !== 'INITIAL_SESSION' && account === userId) return;
     const version = ++sessionVersion;
+    stopSpeaking();
     userId = account;
     pronunciation.stop();
     paths = [];
