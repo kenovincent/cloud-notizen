@@ -317,6 +317,14 @@ function stopSpeaking() {
   recognition = undefined;
   if (active) active.abort();
 }
+// Use the course spelling for known phrases and letter transliteration for other guesses.
+function speechSpelling(text) {
+  const known = speakingExercises.find(exercise => matchesSpeech(exercise, text));
+  if (known) return known.pair.lb.replace(/[!?.]+$/, '');
+  const letters = {ا:'a',أ:'a',إ:'i',آ:'aa',ب:'b',ت:'t',ث:'th',ج:'j',ح:'h',خ:'kh',د:'d',ذ:'dh',ر:'r',ز:'z',س:'s',ش:'sch',ص:'s',ض:'d',ط:'t',ظ:'z',ع:'3',غ:'gh',ف:'f',ق:'q',ك:'k',ل:'l',م:'m',ن:'n',ه:'h',و:'w',ي:'y',ى:'a',ة:'e',ء:'2',ؤ:'2',ئ:'2',پ:'p',ڤ:'v',چ:'tsch',گ:'g'};
+  return text.normalize('NFKC').replace(/[ـ\u064B-\u065F\u0670]/gu, '')
+    .replace(/[\u0621-\u064Aپڤچگ]/gu, letter => letters[letter] ?? letter);
+}
 function speak() {
   if (!Recognition || recognition || current?.mode !== 'speak' || finished || pending) return;
   pronunciation.stop();
@@ -326,8 +334,11 @@ function speak() {
   recognition = active;
   active.lang = 'ar-LB';
   active.continuous = false;
-  active.interimResults = false;
+  active.interimResults = true;
   active.maxAlternatives = 3;
+  const words = $('speech-words');
+  words.hidden = true;
+  words.textContent = '';
   mic.disabled = true;
   feedback.textContent = '';
   status.textContent = 'Mikrofon startet …';
@@ -339,15 +350,27 @@ function speak() {
     return true;
   };
   active.onresult = event => {
-    const result = event.results[event.resultIndex];
-    if (!result?.isFinal || !reset()) return;
-    const candidates = Array.from(result, alternative => alternative.transcript.trim()).filter(Boolean);
-    if (!candidates.length) {
-      status.textContent = 'Kein Wort erkannt. Tippe erneut auf das Mikrofon.';
-      return;
+    if (recognition !== active) return;
+    const results = Array.from(event.results);
+    if (!results.length) return;
+    const best = results.map(result => result[0]?.transcript?.trim() ?? '');
+    const candidates = new Set();
+    for (const [index, result] of results.entries()) {
+      for (const alternative of Array.from(result)) {
+        const parts = [...best];
+        parts[index] = alternative.transcript.trim();
+        const phrase = parts.filter(Boolean).join(' ');
+        if (phrase) candidates.add(phrase);
+      }
     }
-    const transcript = candidates.find(text => matchesSpeech(current, text)) ?? candidates[0];
-    status.textContent = `Erkannt: „${transcript}“`;
+    if (!candidates.size) return;
+    const final = results.every(result => result.isFinal);
+    const spellings = [...new Set(Array.from(candidates, speechSpelling))];
+    words.textContent = (final ? 'Erkannt: ' : 'Vorläufig: ') + spellings.join(' · ');
+    words.hidden = false;
+    if (!final || !reset()) return;
+    const transcript = [...candidates].find(text => matchesSpeech(current, text)) ?? [...candidates][0];
+    status.textContent = '';
     submitAnswer(false, transcript);
   };
   active.onerror = event => {
@@ -360,7 +383,7 @@ function speak() {
     })[event.error] ?? 'Spracherkennung nicht verfügbar. Versuche es erneut.';
   };
   active.onnomatch = () => { if (reset()) status.textContent = 'Kein Wort erkannt. Tippe erneut auf das Mikrofon.'; };
-  active.onend = () => { if (reset()) status.textContent = 'Nichts erkannt. Versuche es erneut.'; };
+  active.onend = () => { if (reset()) status.textContent = words.hidden ? 'Keine Wörter vom Browser empfangen. Versuche es erneut.' : 'Keine endgültige Erkennung. Versuche es erneut.'; };
   try { active.start(); } catch { reset(); status.textContent = 'Die Aufnahme konnte nicht starten.'; }
 }
 
@@ -382,6 +405,8 @@ function drawExercise(focus = false) {
   const speaking = current.mode === 'speak';
   $('speak').hidden = !speaking;
   $('speak').disabled = !Recognition;
+  $('speech-words').hidden = true;
+  $('speech-words').textContent = '';
   $('speech-status').hidden = !speaking;
   $('speech-status').textContent = speaking && !Recognition ? 'Dieser Browser unterstützt keine Spracherkennung.' : '';
   answer.hidden = speaking;
