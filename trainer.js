@@ -1,5 +1,5 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
-import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=sprechvarianten';
+import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=arabisches-ziel';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=klar';
 import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=sprechen';
@@ -335,10 +335,13 @@ function speak() {
   active.lang = 'ar-LB';
   active.continuous = false;
   active.interimResults = true;
-  active.maxAlternatives = 3;
+  active.maxAlternatives = 1;
   const words = $('speech-words');
   words.hidden = true;
   words.textContent = '';
+  $('speech-details').hidden = true;
+  $('speech-details').open = false;
+  $('speech-original').textContent = '';
   mic.disabled = true;
   feedback.textContent = '';
   status.textContent = 'Mikrofon startet …';
@@ -351,25 +354,22 @@ function speak() {
   };
   active.onresult = event => {
     if (recognition !== active) return;
-    const results = Array.from(event.results);
-    if (!results.length) return;
-    const best = results.map(result => result[0]?.transcript?.trim() ?? '');
-    const candidates = new Set();
-    for (const [index, result] of results.entries()) {
-      for (const alternative of Array.from(result)) {
-        const parts = [...best];
-        parts[index] = alternative.transcript.trim();
-        const phrase = parts.filter(Boolean).join(' ');
-        if (phrase) candidates.add(phrase);
-      }
+    const segments = Array.from(event.results, result => ({
+      text: result[0]?.transcript?.trim() ?? '', final: result.isFinal,
+    })).filter(segment => segment.text);
+    if (!segments.length) {
+      words.hidden = true;
+      $('speech-details').hidden = true;
+      return;
     }
-    if (!candidates.size) return;
-    const final = results.every(result => result.isFinal);
-    const spellings = [...new Set(Array.from(candidates, speechSpelling))];
-    words.textContent = (final ? 'Erkannt: ' : 'Vorläufig: ') + spellings.join(' · ');
+    const transcript = segments.map(segment => segment.text).join(' ');
+    const final = segments.every(segment => segment.final);
+    words.textContent = (final ? 'Erkannt: ' : 'Vorläufig: ') + speechSpelling(transcript);
     words.hidden = false;
+    $('speech-original').textContent = transcript;
+    $('speech-target').textContent = current.arabicTargets[0];
+    $('speech-details').hidden = false;
     if (!final || !reset()) return;
-    const transcript = [...candidates].find(text => matchesSpeech(current, text)) ?? [...candidates][0];
     status.textContent = '';
     submitAnswer(false, transcript);
   };
@@ -377,6 +377,8 @@ function speak() {
     if (!reset()) return;
     status.textContent = ({
       'not-allowed': 'Erlaube den Mikrofonzugriff und versuche es erneut.',
+      'network': 'Der Sprachdienst ist nicht erreichbar. Versuche es erneut.',
+      'service-not-allowed': 'Der Browser erlaubt diesen Sprachdienst nicht.',
       'audio-capture': 'Kein Mikrofon verfügbar.',
       'no-speech': 'Nichts gehört. Versuche es erneut.',
       'language-not-supported': 'Arabische Spracherkennung ist hier nicht verfügbar.',
@@ -405,6 +407,7 @@ function drawExercise(focus = false) {
   const speaking = current.mode === 'speak';
   $('speak').hidden = !speaking;
   $('speak').disabled = !Recognition;
+  $('speech-details').hidden = true;
   $('speech-words').hidden = true;
   $('speech-words').textContent = '';
   $('speech-status').hidden = !speaking;
@@ -570,7 +573,7 @@ async function submitAnswer(reveal, transcript) {
     firstWrong ??= submitted;
     feedback.removeAttribute('data-result');
     requestAnimationFrame(() => { if (current === exercise && !finished) feedback.dataset.result = 'wrong'; });
-    feedback.textContent = 'Versuch es noch einmal.';
+    feedback.textContent = spoken ? 'Der Browser hat ein anderes Wort erkannt. Sprich noch einmal.' : 'Versuch es noch einmal.';
     tone('wrong');
     (spoken ? $('speak') : answer).focus();
     return;

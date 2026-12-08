@@ -118,25 +118,26 @@ export const dialogueExercises = scenes.map(({ id, title, says, answer, cue }) =
   };
 });
 
-const spokenWords = {
-  hello: ['مرحبا', 'مرحبًا', 'مرحبه', 'مرحبة', 'مرحابا', 'مرهابا', 'مراحبا', 'مارهبا', 'مرهبا', 'مارحبا', 'mar7aba', 'mrhaba', 'mrhba', 'marhba', 'merhaba'],
+const arabicTargets = {
+  hello: ['مرحبا'],
   'word-ana': ['أنا'],
-  'your-name': ['شو اسمك', 'شو إسمك', 'shu ismak', 'shu esmak'],
+  'your-name': ['شو اسمك', 'شو إسمك'],
   'word-schay': ['شاي'],
-  'want-water': ['بدي مي', 'بدي ميه', 'بدي مية', 'beddi may', 'biddi may'],
+  'want-water': ['بدي مي', 'بدي ميه', 'بدي مية'],
 };
 
-export const speakingExercises = pairs.filter(pair => spokenWords[pair.id]).map(pair => ({
-  id: `speak-${pair.id}:lb`, target: 'lb', mode: 'speak', pair, transcripts: spokenWords[pair.id],
+export const speakingExercises = pairs.filter(pair => arabicTargets[pair.id]).map(pair => ({
+  id: `speak-${pair.id}:lb`, target: 'lb', mode: 'speak', pair, arabicTargets: arabicTargets[pair.id],
 }));
 
+function normalizedArabic(text) {
+  return text.normalize('NFKC').replace(/[ـ\u064B-\u0652\u0670\u061C\u200E\u200F]/gu, '')
+    .replace(/[أإٱ]/gu, 'ا').replace(/[\p{P}\s]+/gu, ' ').trim();
+}
+
 export function matchesSpeech(exercise, transcript) {
-  const clean = value => normalize(value.normalize('NFKC').replaceAll('ـ', ''))
-    .replace(/sch/g, 'sh').replace(/7/g, 'h').replace(/ay/g, 'ai')
-    .replace(/([a-z])\1+/g, '$1').replace(/\s+/gu, '');
-  const heard = clean(transcript);
-  const variants = [...exercise.transcripts, exercise.pair.lb, ...(exercise.pair.lbAlt ?? [])];
-  return heard.length > 0 && variants.some(word => clean(word) === heard);
+  const heard = normalizedArabic(transcript);
+  return exercise.arabicTargets.some(target => normalizedArabic(target) === heard);
 }
 
 export const allExercises = [...exercises, ...listeningExercises, ...dialogueExercises, ...speakingExercises];
