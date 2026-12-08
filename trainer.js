@@ -1,5 +1,5 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
-import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=sprechen';
+import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=sprechabgleich';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=klar';
 import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=sprechen';
@@ -327,9 +327,11 @@ function speak() {
   active.lang = 'ar-LB';
   active.continuous = false;
   active.interimResults = false;
-  active.maxAlternatives = 1;
+  active.maxAlternatives = 3;
   mic.disabled = true;
-  status.textContent = 'Ich höre zu …';
+  feedback.textContent = '';
+  status.textContent = 'Mikrofon startet …';
+  active.onstart = () => { if (recognition === active) status.textContent = 'Sprich jetzt.'; };
   const reset = () => {
     if (recognition !== active) return false;
     recognition = undefined;
@@ -338,9 +340,15 @@ function speak() {
   };
   active.onresult = event => {
     const result = event.results[event.resultIndex];
-    if (!result?.isFinal || !result[0]?.transcript?.trim() || !reset()) return;
-    status.textContent = '';
-    submitAnswer(false, result[0].transcript.trim());
+    if (!result?.isFinal || !reset()) return;
+    const candidates = Array.from(result, alternative => alternative.transcript.trim()).filter(Boolean);
+    if (!candidates.length) {
+      status.textContent = 'Kein Wort erkannt. Tippe erneut auf das Mikrofon.';
+      return;
+    }
+    const transcript = candidates.find(text => matchesSpeech(current, text)) ?? candidates[0];
+    status.textContent = `Erkannt: „${transcript}“`;
+    submitAnswer(false, transcript);
   };
   active.onerror = event => {
     if (!reset()) return;
@@ -351,6 +359,7 @@ function speak() {
       'language-not-supported': 'Arabische Spracherkennung ist hier nicht verfügbar.',
     })[event.error] ?? 'Spracherkennung nicht verfügbar. Versuche es erneut.';
   };
+  active.onnomatch = () => { if (reset()) status.textContent = 'Kein Wort erkannt. Tippe erneut auf das Mikrofon.'; };
   active.onend = () => { if (reset()) status.textContent = 'Nichts erkannt. Versuche es erneut.'; };
   try { active.start(); } catch { reset(); status.textContent = 'Die Aufnahme konnte nicht starten.'; }
 }
@@ -581,7 +590,7 @@ async function submitAnswer(reveal, transcript) {
     drawProgress();
     drawReferences();
     finished = true;
-    if (spoken) { $('speak').disabled = true; $('speech-status').textContent = ''; }
+    if (spoken) $('speak').disabled = true;
     else if (exercise.mode) showTranscript();
     answer.readOnly = true;
     feedback.dataset.result = firstCorrect ? 'correct' : 'solution';

@@ -119,7 +119,7 @@ export const dialogueExercises = scenes.map(({ id, title, says, answer, cue }) =
 });
 
 const spokenWords = {
-  hello: ['مرحبا'],
+  hello: ['مرحبا', 'مرحبًا', 'مرحبه', 'مرحبة', 'mar7aba'],
   'word-ana': ['أنا'],
   'your-name': ['شو اسمك', 'شو إسمك'],
   'word-schay': ['شاي'],
