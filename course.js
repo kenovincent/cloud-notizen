@@ -120,10 +120,29 @@ export const dialogueExercises = scenes.map(({ id, title, says, answer, cue }) =
 
 const arabicTargets = {
   hello: ['مرحبا'],
-  'word-ana': ['أنا'],
+  thanks: ['شكرا'],
+  'how-man': ['كيفَك', 'كيفاك'],
+  'how-woman': ['كيفِك', 'كيفيك'],
   'your-name': ['شو اسمك', 'شو إسمك'],
-  'word-schay': ['شاي'],
+  'my-name': ['اسمي ميرا'],
+  'from-where': ['من وين أنت', 'من وين انتا'],
+  'from-germany': ['أنا من ألمانيا'],
+  water: ['مي', 'ميه', 'مية'],
   'want-water': ['بدي مي', 'بدي ميه', 'بدي مية'],
+  'want-coffee': ['بدي قهوة', 'بدي قهوه'],
+  'no-tea': ['ما بدي شاي'],
+  'word-schu': ['شو'],
+  'word-esmak': ['اسمك'],
+  'word-esmi': ['اسمي'],
+  'word-ana': ['أنا'],
+  'word-men': ['من'],
+  'word-wen': ['وين'],
+  'word-enta': ['أنت', 'انتا'],
+  'word-almanya': ['ألمانيا'],
+  'word-ahwe': ['قهوة', 'قهوه'],
+  'word-schay': ['شاي'],
+  'word-baddi': ['بدي'],
+  'word-ma': ['ما'],
 };
 
 export const speakingExercises = pairs.filter(pair => arabicTargets[pair.id]).map(pair => ({
@@ -136,6 +155,9 @@ function normalizedArabic(text) {
 }
 
 export function matchesSpeech(exercise, transcript) {
+  // Some recognizers preserve the vowel distinguishing kifak from kifik.
+  if (exercise.pair.id === 'how-man' && /فِ/.test(transcript)) return false;
+  if (exercise.pair.id === 'how-woman' && /فَ/.test(transcript)) return false;
   const heard = normalizedArabic(transcript);
   return exercise.arabicTargets.some(target => normalizedArabic(target) === heard);
 }

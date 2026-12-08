@@ -1,5 +1,5 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
-import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=arabisches-ziel';
+import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=sprechkurse';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=klar';
 import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=sprechen';
@@ -319,8 +319,8 @@ function stopSpeaking() {
 }
 // Use the course spelling for known phrases and letter transliteration for other guesses.
 function speechSpelling(text) {
-  const known = speakingExercises.find(exercise => matchesSpeech(exercise, text));
-  if (known) return known.pair.lb.replace(/[!?.]+$/, '');
+  const known = speakingExercises.filter(exercise => matchesSpeech(exercise, text));
+  if (known.length) return known.map(exercise => exercise.pair.lb.replace(/[!?.]+$/, '')).join(' / ');
   const letters = {ا:'a',أ:'a',إ:'i',آ:'aa',ب:'b',ت:'t',ث:'th',ج:'j',ح:'h',خ:'kh',د:'d',ذ:'dh',ر:'r',ز:'z',س:'s',ش:'sch',ص:'s',ض:'d',ط:'t',ظ:'z',ع:'3',غ:'gh',ف:'f',ق:'q',ك:'k',ل:'l',م:'m',ن:'n',ه:'h',و:'w',ي:'y',ى:'a',ة:'e',ء:'2',ؤ:'2',ئ:'2',پ:'p',ڤ:'v',چ:'tsch',گ:'g'};
   return text.normalize('NFKC').replace(/[ـ\u064B-\u065F\u0670]/gu, '')
     .replace(/[\u0621-\u064Aپڤچگ]/gu, letter => letters[letter] ?? letter);
