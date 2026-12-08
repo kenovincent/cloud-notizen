@@ -119,11 +119,11 @@ export const dialogueExercises = scenes.map(({ id, title, says, answer, cue }) =
 });
 
 const spokenWords = {
-  hello: ['مرحبا', 'مرحبًا', 'مرحبه', 'مرحبة', 'mar7aba'],
+  hello: ['مرحبا', 'مرحبًا', 'مرحبه', 'مرحبة', 'مرحابا', 'مرهابا', 'مراحبا', 'مارهبا', 'مرهبا', 'مارحبا', 'mar7aba', 'mrhaba', 'mrhba', 'marhba', 'merhaba'],
   'word-ana': ['أنا'],
-  'your-name': ['شو اسمك', 'شو إسمك'],
+  'your-name': ['شو اسمك', 'شو إسمك', 'shu ismak', 'shu esmak'],
   'word-schay': ['شاي'],
-  'want-water': ['بدي مي', 'بدي ميه'],
+  'want-water': ['بدي مي', 'بدي ميه', 'بدي مية', 'beddi may', 'biddi may'],
 };
 
 export const speakingExercises = pairs.filter(pair => spokenWords[pair.id]).map(pair => ({
@@ -131,9 +131,12 @@ export const speakingExercises = pairs.filter(pair => spokenWords[pair.id]).map(
 }));
 
 export function matchesSpeech(exercise, transcript) {
-  const clean = value => value.normalize('NFKC').replace(/[\u064B-\u065F\u0670ـ]/gu, '')
-    .replace(/[إأآ]/gu, 'ا').replace(/[\p{P}]+/gu, ' ').trim().toLowerCase().replace(/\s+/gu, ' ');
-  return [...exercise.transcripts, exercise.pair.lb].some(word => clean(word) === clean(transcript));
+  const clean = value => normalize(value.normalize('NFKC').replaceAll('ـ', ''))
+    .replace(/sch/g, 'sh').replace(/7/g, 'h').replace(/ay/g, 'ai')
+    .replace(/([a-z])\1+/g, '$1').replace(/\s+/gu, '');
+  const heard = clean(transcript);
+  const variants = [...exercise.transcripts, exercise.pair.lb, ...(exercise.pair.lbAlt ?? [])];
+  return heard.length > 0 && variants.some(word => clean(word) === heard);
 }
 
 export const allExercises = [...exercises, ...listeningExercises, ...dialogueExercises, ...speakingExercises];
