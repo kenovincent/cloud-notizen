@@ -1,8 +1,9 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
-import { speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=sprechkurse';
+import { mountActivity } from './activity-controls.js?v=aufgabenmix';
+import { activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=aufgabenmix';
 import { projectUrl, publishableKey } from './trainer-config.js';
-import { createPronunciation } from './pronunciation.js?v=klar';
-import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=sprechen';
+import { createPronunciation } from './pronunciation.js?v=aufgabenmix';
+import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=aufgabenmix';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -11,7 +12,12 @@ const answer = $('answer');
 const feedback = $('feedback');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = { practice: 'Dein Lernpfad', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
-const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises, speakingExercises);
+const includeSpeaking = false;
+const isSpoken = e => e?.mode === 'produce' || e?.mode === 'speak';
+const isInteractive = e => ['match','puzzle','story'].includes(e?.mode);
+const solution = e => e.solution ?? e.pair[e.target];
+let interaction;
+const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises, speakingExercises, activities, includeSpeaking);
 const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
 const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
 const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
@@ -68,12 +74,13 @@ function learnedVocabulary() {
 }
 
 function playbackClip() {
+  if (current.mode === 'story') return current.turns;
   if (current.mode === 'dialogue' && !finished) return current.scene.clip;
   return current.pair.clip ?? current.pair.id;
 }
 
 function updateExerciseAudio(autoplay = false, delay = 0) {
-  const hasLebanese = current && (current.target === 'de' || current.mode === 'dialogue' || finished);
+  const hasLebanese = current && current.mode !== 'match' && (current.target === 'de' || current.mode === 'dialogue' || finished);
   $('listen').hidden = !current || (!hasLebanese && !newMaterial && current.mode !== 'speak');
   $('new-words').hidden = !current || !newMaterial || finished;
   const audioLabel = current?.mode === 'dialogue' && finished ? 'Antwort anhören' : 'Anhören';
@@ -326,7 +333,7 @@ function speechSpelling(text) {
     .replace(/[\u0621-\u064Aپڤچگ]/gu, letter => letters[letter] ?? letter);
 }
 function speak() {
-  if (!Recognition || recognition || current?.mode !== 'speak' || finished || pending) return;
+  if (!Recognition || recognition || !isSpoken(current) || finished || pending) return;
   pronunciation.stop();
   const status = $('speech-status');
   const mic = $('speak');
@@ -367,6 +374,7 @@ function speak() {
     words.textContent = (final ? 'Erkannt: ' : 'Vorläufig: ') + speechSpelling(transcript);
     words.hidden = false;
     $('speech-original').textContent = transcript;
+    $('speech-reference').hidden = current.mode === 'produce' && !finished;
     $('speech-target').textContent = current.arabicTargets[0];
     $('speech-details').hidden = false;
     if (!final || !reset()) return;
@@ -404,7 +412,18 @@ function drawExercise(focus = false) {
   feedback.textContent = '';
   feedback.removeAttribute('data-result');
   $('round-title').textContent = round.title;
-  const speaking = current.mode === 'speak';
+  const speaking = isSpoken(current);
+  const tiles = isInteractive(current);
+  const controls = $('activity-controls');
+  controls.hidden = !tiles;
+  interaction = undefined;
+  if (tiles) {
+    $('check').disabled = true;
+    mountActivity(controls, current, words, (text, correct) => {
+      interaction = { text, correct };
+      $('check').disabled = !text;
+    });
+  } else controls.replaceChildren();
   $('speak').hidden = !speaking;
   $('speak').disabled = !Recognition;
   $('speech-details').hidden = true;
@@ -412,28 +431,30 @@ function drawExercise(focus = false) {
   $('speech-words').textContent = '';
   $('speech-status').hidden = !speaking;
   $('speech-status').textContent = speaking && !Recognition ? 'Dieser Browser unterstützt keine Spracherkennung.' : '';
-  answer.hidden = speaking;
-  answer.required = !speaking;
+  answer.hidden = speaking || tiles;
+  answer.required = !speaking && !tiles;
   $('check').hidden = speaking;
   const isListening = current.mode === 'listen';
   const isDialogue = current.mode === 'dialogue';
   $('exercise').dataset.mode = isListening ? 'listen' : isDialogue ? 'dialogue' : 'translate';
-  $('translation-direction').hidden = speaking || isListening || isDialogue;
+  $('translation-direction').hidden = current.mode === 'speak' || tiles || isListening || isDialogue;
   $('translation-direction').textContent = current.target === 'lb' ? 'Deutsch → Libanesisch' : 'Libanesisch → Deutsch';
   $('position').textContent = item.retry ? 'Noch einmal' : `${round.index + 1} / ${round.items.length}`;
   $('lesson-progress').max = round.items.length;
   $('lesson-progress').value = round.results.size;
-  $('prompt').textContent = speaking ? `Sag „${current.pair.lb.replace(/[!?.]+$/, '')}“.` : isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb'];
+  $('prompt').textContent = current.prompt ?? (current.mode === 'speak' ? `Sag „${current.pair.lb.replace(/[!?.]+$/, '')}“.` : isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb']);
   $('context').textContent = isListening || isDialogue ? '' : current.pair.context ?? '';
+  const instructions = { produce: 'Sag es auf Libanesisch.', puzzle: 'Tippe die Wörter in der richtigen Reihenfolge an.', match: 'Erst Deutsch antippen, dann Libanesisch.', story: 'Hör zu und wähle die Antwort.' };
+  if (instructions[current.mode]) $('context').textContent = [instructions[current.mode], current.pair.context].filter(Boolean).join(' ');
   $('answer-label').textContent = isDialogue ? 'Deine Antwort auf Libanesisch' : 'Deine Übersetzung';
-  $('show-transcript').hidden = speaking || !current.mode;
+  $('show-transcript').hidden = speaking || tiles || !current.mode;
   $('exercise-transcript').hidden = true;
   $('exercise-transcript').textContent = '';
   answer.placeholder = current.target === 'lb' ? 'Auf Libanesisch (Umschrift)' : 'Auf Deutsch';
   const seen = learnedVocabulary();
-  const { id, words } = current.pair;
-  const newSentence = words.length > 1 && !progress.has(`${id}:lb`) && !progress.has(`${id}:de`);
-  newMaterial = !current.mode && (newSentence || words.some((word) => !seen.has(word)));
+  const { id, words: wordKeys } = current.pair;
+  const newSentence = wordKeys.length > 1 && !progress.has(`${id}:lb`) && !progress.has(`${id}:de`);
+  newMaterial = !current.mode && (newSentence || wordKeys.some((word) => !seen.has(word)));
   updateExerciseAudio(true);
   animate($('exercise'), 'flash');
   if (focus) $('prompt').focus();
@@ -503,14 +524,14 @@ function endRound() {
     const mark = document.createElement('span');
     const detail = document.createElement('p');
     row.dataset.result = status;
-    prompt.textContent = exercise.scene ? `${exercise.scene.title} · ${exercise.scene.spoken}`
-      : exercise.pair[exercise.target === 'lb' ? 'de' : 'lb'];
+    prompt.textContent = exercise.prompt ?? (exercise.scene ? `${exercise.scene.title} · ${exercise.scene.spoken}`
+      : exercise.pair[exercise.target === 'lb' ? 'de' : 'lb']);
     mark.className = 'result-mark';
     mark.textContent = { correct: 'Richtig · +10 Punkte', incorrect: 'Erste Antwort falsch', supported: 'Mit Lösungshilfe' }[status];
     if (result.resumed && status !== 'correct') mark.textContent = 'Noch nicht selbstständig gelöst';
-    const response = exercise.mode !== 'speak' && submitted && status !== 'correct' ? `Deine Antwort: ${submitted} · ` : '';
+    const response = !isSpoken(exercise) && submitted && status !== 'correct' ? `Deine Antwort: ${submitted} · ` : '';
     const retry = status !== 'correct' && recalled ? ' · Bei der Wiederholung richtig' : '';
-    detail.textContent = `${response}Musterlösung: ${exercise.pair[exercise.target]}${retry}`;
+    detail.textContent = `${response}Musterlösung: ${solution(exercise)}${retry}`;
     if (round.action.kind === 'review' && status !== 'correct') {
       detail.textContent += round.action.retryRound ? ' · Wird an einem späteren Tag wiederholt.' : ' · Zweiter Versuch folgt im Tagespfad.';
     }
@@ -563,19 +584,19 @@ async function advance() {
 }
 
 async function submitAnswer(reveal, transcript) {
-  const spoken = current?.mode === 'speak';
-  const submitted = spoken ? transcript ?? '' : answer.value.trim();
+  const spoken = isSpoken(current);
+  const submitted = spoken ? transcript ?? '' : isInteractive(current) ? interaction?.text ?? '' : answer.value.trim();
   if (!current || finished || pending || (!reveal && !submitted)) return;
   const exercise = current;
   stopSpeaking();
-  const correct = !reveal && (spoken ? matchesSpeech(exercise, submitted) : isCorrect(exercise, submitted));
+  const correct = !reveal && (spoken ? matchesSpeech(exercise, submitted) : interaction?.correct ?? isCorrect(exercise, submitted));
   if (!reveal && !correct && round.action.kind !== 'review') {
     firstWrong ??= submitted;
     feedback.removeAttribute('data-result');
     requestAnimationFrame(() => { if (current === exercise && !finished) feedback.dataset.result = 'wrong'; });
     feedback.textContent = spoken ? 'Der Browser hat ein anderes Wort erkannt. Sprich noch einmal.' : 'Versuch es noch einmal.';
     tone('wrong');
-    (spoken ? $('speak') : answer).focus();
+    (spoken ? $('speak') : isInteractive(current) ? $('activity-controls').querySelector('button') : answer)?.focus();
     return;
   }
   
@@ -585,6 +606,7 @@ async function submitAnswer(reveal, transcript) {
   const account = userId;
   const version = sessionVersion;
   pending = true;
+  $('activity-controls').disabled = true;
   $('check').disabled = true;
   $('reveal').disabled = true;
   $('logout').disabled = true;
@@ -619,13 +641,13 @@ async function submitAnswer(reveal, transcript) {
     drawReferences();
     finished = true;
     if (spoken) $('speak').disabled = true;
-    else if (exercise.mode) showTranscript();
+    else if (['dialogue','listen'].includes(exercise.mode)) showTranscript();
     answer.readOnly = true;
     feedback.dataset.result = firstCorrect ? 'correct' : 'solution';
-    feedback.textContent = firstCorrect && normalize(submitted) === normalize(exercise.pair[exercise.target])
+    feedback.textContent = firstCorrect && normalize(submitted) === normalize(solution(exercise))
       ? 'Richtig!' : correct
-      ? `${firstCorrect && !round.queue[round.index].retry ? 'Richtig! +10 Punkte.' : usedHelp ? 'Mit Hilfe · als nicht gewusst gewertet.' : 'Richtig!'} Musterlösung: ${exercise.pair[exercise.target]}`
-      : `${reveal ? 'Mit Hilfe' : 'Noch nicht gewusst'}. Musterlösung: ${exercise.pair[exercise.target]}`;
+      ? `${firstCorrect && !round.queue[round.index].retry ? 'Richtig! +10 Punkte.' : usedHelp ? 'Mit Hilfe · als nicht gewusst gewertet.' : 'Richtig!'} Musterlösung: ${solution(exercise)}`
+      : `${reveal ? 'Mit Hilfe' : 'Noch nicht gewusst'}. Musterlösung: ${solution(exercise)}`;
     $('lesson-progress').value = round.results.size;
     if (firstCorrect && !round.queue[round.index].retry) animate($('round-points'), 'pop');
     const last = round.index + 1 === round.queue.length;
@@ -642,7 +664,8 @@ async function submitAnswer(reveal, transcript) {
     }
   } finally {
     pending = false;
-    $('check').disabled = finished;
+    $('activity-controls').disabled = finished;
+    $('check').disabled = finished || (isInteractive(current) && !interaction?.text);
     $('reveal').disabled = finished;
     $('logout').disabled = false;
     $('end-round').disabled = false;
@@ -674,7 +697,7 @@ async function syncProgress(account, version, initial = false) {
         const exercise = exercisesById.get(attempt.exercise);
         if (exercise) past.set(skillId(exercise), attempt);
       }
-      const due = dailyItems(allExercises, progress, reviewCards, memory).filter(e => !past.has(skillId(e)));
+      const due = dailyItems(allExercises.filter(e => e.mode !== 'listen' && (includeSpeaking || e.mode !== 'speak')), progress, reviewCards, memory).filter(e => !past.has(skillId(e)));
       const {data, error} = await db.rpc('open_trainer_path', {
         p_day: today, p_anchor: nextPathAction(course, progress).phase?.marker ?? 'end',
         p_tasks: [...Array.from(past.values(), a => a.exercise), ...due.map(e => e.id)],

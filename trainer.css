@@ -284,3 +284,10 @@ summary { font-weight: 760; cursor: pointer; }
 
 .lessons h3 { display: flex; align-items: center; gap: .6rem; }
 .station-icon { flex-shrink: 0; box-sizing: content-box; padding: 6px; border-radius: 40% 50% 44% 48%; color: var(--station-color); background: color-mix(in srgb, var(--station-color) 12%, white); transform: rotate(-5deg); }
+
+#activity-controls { border: 0; padding: 0; margin: .75rem 0; min-width: 0; }
+.tile-bank, .tile-line { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tile-line { min-height: 3rem; padding: .5rem; border-bottom: 2px solid currentColor; margin-bottom: .75rem; }
+.pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.pair-grid > div { display: grid; align-content: start; gap: .5rem; }
+#activity-controls [aria-pressed="true"] { outline: 3px solid currentColor; outline-offset: -3px; }

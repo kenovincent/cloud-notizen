@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-title" content="Libanesisch">
   <title>Libanesisch lernen</title>
   <link rel="apple-touch-icon" href="./trainer-icon.png">
-  <link rel="stylesheet" href="./trainer.css?v=klar">
+  <link rel="stylesheet" href="./trainer.css?v=aufgabenmix">
 </head>
 <body>
   <svg class="icon-definitions" width="0" height="0" aria-hidden="true" focusable="false">
@@ -109,10 +109,11 @@
           <button id="speak" class="button primary" type="button" aria-label="Aufnahme starten" hidden><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/></svg> Sprechen</button>
           <p id="speech-status" role="status" hidden></p>
           <p id="speech-words" class="transcript" role="status" hidden></p>
-          <details id="speech-details" hidden><summary>Originaltext anzeigen</summary><p>Gehört: <bdi id="speech-original" dir="auto"></bdi><br>Gesucht: <bdi id="speech-target" lang="ar-LB" dir="rtl"></bdi></p></details>
+          <details id="speech-details" hidden><summary>Originaltext anzeigen</summary><p>Gehört: <bdi id="speech-original" dir="auto"></bdi><span id="speech-reference"><br>Gesucht: <bdi id="speech-target" lang="ar-LB" dir="rtl"></bdi></span></p></details>
           <form id="answer-form">
             <label class="sr-only" id="answer-label" for="answer">Deine Übersetzung</label>
             <input id="answer" type="text" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+            <fieldset id="activity-controls" aria-labelledby="prompt" hidden></fieldset>
             <div class="actions">
               <button id="check" class="button icon-button primary" type="submit" aria-label="Prüfen" title="Prüfen">
                 <svg class="control-icon" aria-hidden="true" focusable="false"><use href="#icon-check"></use></svg>
@@ -168,6 +169,6 @@
       
     </section>
   </main>
-  <script type="module" src="./trainer.js?v=sprechkurse"></script>
+  <script type="module" src="./trainer.js?v=aufgabenmix"></script>
 </body>
 </html>

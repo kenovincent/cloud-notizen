@@ -9,21 +9,30 @@ const units = {
   cafe: ['water want-water', 'want-coffee no-tea'],
 };
 
-export function buildCourse(lessons, translations, listening, dialogues, speaking = []) {
+export function buildCourse(lessons, translations, listening, dialogues, speaking = [], activities = [], includeSpeaking = true) {
   const all = [...translations, ...listening, ...dialogues];
   return lessons.map(lesson => {
     const phases = units[lesson.id].map((ids, index) => {
       const pairs = ids.split(' ');
-      const find = (id, target, mode) => all.find(e => e.pair.id === id && e.target === target && e.mode === mode);
-      const items = [...pairs.map((id,i) => find(id,'de', i % 2 ? 'listen' : undefined)),
+      const find = (id, target, mode) => all.find(e => e.pair.id === id && e.target === target && (e.mode === mode || (!mode && e.mode === 'produce')));
+      const oldItems = [...pairs.map((id,i) => find(id,'de', i % 2 ? 'listen' : undefined)),
         ...pairs.map(id => find(id,'lb')), ...pairs.map((id,i) => find(id,'de', i % 2 ? undefined : 'listen')),
         ...dialogues.filter(e => pairs.includes(e.pair.id)), ...speaking.filter(e => pairs.includes(e.pair.id))];
-      return { label: `Abschnitt ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
+      const items = [...pairs.map(id => find(id, 'de')),
+        ...activities.filter(e => e.mode === 'match' && pairs.includes(e.pair.id)),
+        ...pairs.flatMap(id => [
+          ...activities.filter(e => e.pair.id === id && e.mode === 'puzzle'), find(id,'lb'),
+          ...activities.filter(e => e.pair.id === id && e.mode === 'story'),
+          ...dialogues.filter(e => e.pair.id === id),
+          ...(includeSpeaking ? speaking.filter(e => e.pair.id === id) : []),
+        ])];
+      return { oldItems, label: `Abschnitt ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
     });
     return { ...lesson, phases };
   });
 }
-export const skillId = e => e.mode === 'speak' ? e.id : `${e.pair.id}:${e.target}`;
+const separateSkill = e => ['speak','puzzle','match','story'].includes(e.mode);
+export const skillId = e => separateSkill(e) ? e.id : `${e.pair.id}:${e.target}`;
 export function dailyItems(all, progress, legacy, memory, now = Date.now()) {
   const groups = new Map();
   for (const e of all) {
@@ -58,12 +67,12 @@ export function pathRounds(path) {
 }
 
 function previouslyFinished(e, progress) {
-  if (e.mode === 'speak') return progress.get(e.id) === 'solved';
+  if (separateSkill(e)) return progress.get(e.id) === 'solved';
   const oldPhase = e.mode === 'dialogue' ? 'dialog' : e.mode === 'listen' ? 'hoeren' : e.target === 'lb' ? 'schreiben' : 'lesen';
   return progress.get(e.id) === 'solved' || progress.has(`path-${e.pair.lesson}-${oldPhase}:lb`);
 }
 export function phaseComplete(phase, progress) {
-  return progress.get(phase.marker) === 'solved' || phase.items.every(e => previouslyFinished(e, progress));
+  return progress.get(phase.marker) === 'solved' || phase.oldItems.every(e => previouslyFinished(e, progress)) || phase.items.every(e => previouslyFinished(e, progress));
 }
 
 export function lessonComplete(lesson, progress) {

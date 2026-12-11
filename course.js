@@ -162,7 +162,45 @@ export function matchesSpeech(exercise, transcript) {
   return exercise.arabicTargets.some(target => normalizedArabic(target) === heard);
 }
 
-export const allExercises = [...exercises, ...listeningExercises, ...dialogueExercises, ...speakingExercises];
+const pairById = new Map(pairs.map(pair => [pair.id, pair]));
+const alternateTranslations = {
+    thanks: ['مرسي', 'ميرسي'],
+    'my-name': ['أنا اسمي ميرا'],
+    'from-where': ['أنت من وين', 'انتا من وين'],
+};
+for (const exercise of exercises.filter(e => e.target === 'lb')) {
+  exercise.mode = 'produce';
+  exercise.arabicTargets = [...arabicTargets[exercise.pair.id], ...(alternateTranslations[exercise.pair.id] ?? [])];
+}
+
+const matchGroups = [
+  ['hello', 'thanks'], ['how-man', 'how-woman'],
+  ['word-schu', 'word-esmak', 'word-esmi'], ['word-ana', 'word-enta'],
+  ['word-men', 'word-wen', 'word-almanya'], ['word-ahwe', 'word-schay'],
+  ['word-baddi', 'word-ma'], ['water', 'word-ahwe', 'word-schay'],
+];
+const matches = matchGroups.map(ids => {
+  const members = ids.map(id => pairById.get(id));
+  const pair = { ...members[0], words: [...new Set(members.flatMap(p => p.words))] };
+  return { id: `match-${pair.id}:de`, target: 'de', mode: 'match', pair, members,
+    prompt: 'Welche Wörter gehören zusammen?',
+    solution: members.map(p => p.lb + ' – ' + words[p.words[0]][1]).join(' · ') };
+});
+const puzzles = pairs.filter(p => p.lb.trim().includes(' ')).map(pair => ({
+  id: `puzzle-${pair.id}:lb`, target: 'lb', mode: 'puzzle', pair,
+  tokens: pair.lb.toLowerCase().replace(/[.!?]/g, '').split(' '), prompt: pair.de,
+}));
+const clips = [
+  ['my-name', ['your-name','my-name'], 'Wie heißt die Person?', ['Mira','Mia','Amira']],
+  ['from-germany', ['from-where','from-germany'], 'Woher kommt die Person?', ['Aus Deutschland','Aus dem Libanon','Aus Österreich']],
+  ['want-water', ['hello','want-water','thanks'], 'Was wird bestellt?', ['Wasser','Kaffee','Tee']],
+  ['no-tea', ['hello','no-tea','want-coffee'], 'Was möchte der Gast trinken?', ['Kaffee','Tee','Wasser']],
+].map(([id, turns, prompt, choices]) => ({
+  id: `story-${id}:de`, target: 'de', mode: 'story', prompt, choices, turns, solution: choices[0],
+  pair: { ...pairById.get(id), words: [...new Set(turns.flatMap(key => pairById.get(key).words))] },
+}));
+export const activities = [...matches, ...puzzles, ...clips];
+export const allExercises = [...exercises, ...listeningExercises, ...dialogueExercises, ...speakingExercises, ...activities];
 
 export function normalize(value) {
   return value.toLowerCase()

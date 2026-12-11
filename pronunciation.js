@@ -60,13 +60,19 @@ export function createPronunciation(showStatus) {
         buffer = await context.decodeAudioData(await response.arrayBuffer());
       }
       if (!pending || context.state !== 'running') return;
-      const { cue: [offset, duration], delay } = pending;
+      const { queue, delay } = pending;
+      const [offset, duration] = queue[0];
       const clip = context.createBufferSource();
       clip.buffer = buffer;
       clip.connect(context.destination);
       clip.onended = () => {
         clip.disconnect();
-        if (source === clip) source = undefined;
+        if (source !== clip) return;
+        source = undefined;
+        if (queue.length > 1) {
+          pending = { queue: queue.slice(1), delay: .32 };
+          startPending();
+        }
       };
       clip.start(context.currentTime + delay, offset, duration);
       pending = undefined;
@@ -100,8 +106,9 @@ export function createPronunciation(showStatus) {
 
   function play(id, delay = 0) {
     stop();
-    if (!cues[id]) return;
-    pending = { cue: cues[id], delay };
+    const queue = (Array.isArray(id) ? id : [id]).map(key => cues[key]);
+    if (!queue.length || queue.some(cue => !cue)) return;
+    pending = { queue, delay };
     if (!AudioContext) {
       showStatus('Audio ist in diesem Browser gerade nicht verfügbar.');
     } else if (context?.state !== 'running') {
