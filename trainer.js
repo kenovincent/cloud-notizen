@@ -155,6 +155,16 @@ function selectedRound(id) {
       offset: part.offset, answered: part.answered, retryRound: part.retry,
       items: part.ids.map(id => exercisesById.get(id)) };
   }
+  const repeat = /^repeat-(\d{4}-\d{2}-\d{2})-([1-9]\d*)$/.exec(id);
+  if (repeat) {
+    const [, day, number] = repeat;
+    const path = paths.find(entry => entry.day === day);
+    const part = path && pathRounds(path)[Number(number) - 1];
+    if (!part?.done) return;
+    const items = part.ids.map(key => exercisesById.get(key));
+    if (items.some(item => !item)) return;
+    return { kind: 'review-replay', title: `Tagesrunde ${number}`, day, items };
+  }
   const next = nextPathAction(course, progress);
   if (index < 0 && next.phase?.marker === id) return next;
   for (const lesson of course) {
@@ -169,11 +179,13 @@ function confirmStart(id) {
   const action = selectedRound(id);
   if (!action) return;
   const daily = action.kind === 'review';
-  $('launch-title').textContent = daily ? action.title : action.lesson.title;
+  $('launch-title').textContent = action.title ?? action.lesson.title;
   $('launch-detail').textContent = daily
     ? `${action.answered} von ${action.items.length} bearbeitet${action.retryRound ? ' · Zweiter Versuch' : ''}`
+    : action.kind === 'review-replay' ? `${action.items.length} Aufgaben`
     : `${action.phase.label} · ${action.items.length} Aufgaben`;
   const link = $('launch-link');
+  link.textContent = action.kind === 'review-replay' ? 'Wiederholen' : 'Starten';
   const url = new URL(location.href);
   url.searchParams.set('runde', id);
   link.href = url.href;
@@ -249,7 +261,9 @@ function drawPath(nextUnit, running) {
         if (!today && !part.done) return;
         const enabled = today && i === active;
         const state = part.done ? 'done' : enabled ? 'active' : 'locked';
-        point(list, `Tagesrunde ${i+1} · ${part.answered} von ${part.ids.length} bearbeitet`, state, enabled ? dailyId(i) : null);
+        const id = part.done ? `repeat-${path.day}-${i + 1}` : enabled ? dailyId(i) : null;
+        const detail = part.done ? 'Wiederholen' : `${part.answered} von ${part.ids.length} bearbeitet`;
+        point(list, `Tagesrunde ${i + 1} · ${detail}`, state, id);
       });
       inserted = true;
     }
@@ -479,8 +493,8 @@ function showReady() {
 
 function startRound(action) {
   if (pending || current || !action.items?.length) return;
-  if (action.kind === 'review') replay = undefined;
-  const title = action.kind === 'review' ? action.title : `${action.lesson.title} · ${action.phase.label}`;
+  if (action.kind !== 'phase') replay = undefined;
+  const title = action.title ?? `${action.lesson.title} · ${action.phase.label}`;
   round = { ...makeRound(crypto.randomUUID(), action.items, title), action, complete: false };
   if (action.kind === 'review') {
     for (let i = 0; i < action.answered; i++) {
@@ -508,7 +522,7 @@ function endRound() {
     && (replay ? replay.index === replay.lesson.phases.length - 1 : lessonComplete(round.action.lesson, progress));
   $('round-summary').dataset.complete = String(round.complete);
   $('summary-kicker').textContent = completedLesson ? (replay ? 'Lektion wiederholt' : 'Lektion abgeschlossen')
-    : round.complete ? (round.action.kind === 'review' ? 'Tagesrunde beendet' : 'Abschnitt abgeschlossen') : 'Runde pausiert';
+    : round.complete ? (round.action.kind === 'review-replay' ? 'Tagesrunde wiederholt' : round.action.kind === 'review' ? 'Tagesrunde beendet' : 'Abschnitt abgeschlossen') : 'Runde pausiert';
   $('summary-title').textContent = round.title;
   $('summary-score').textContent = `${points} / ${round.items.length * POINTS_PER_ANSWER}`;
   $('summary-correct').textContent = correctCount;
