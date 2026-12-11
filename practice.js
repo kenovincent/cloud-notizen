@@ -9,7 +9,7 @@ const units = {
   cafe: ['water want-water', 'want-coffee no-tea'],
 };
 
-export function buildCourse(lessons, translations, listening, dialogues, speaking = [], activities = [], includeSpeaking = true) {
+export function buildCourse(lessons, translations, listening, dialogues, speaking = [], activities = []) {
   const all = [...translations, ...listening, ...dialogues];
   return lessons.map(lesson => {
     const phases = units[lesson.id].map((ids, index) => {
@@ -18,14 +18,17 @@ export function buildCourse(lessons, translations, listening, dialogues, speakin
       const oldItems = [...pairs.map((id,i) => find(id,'de', i % 2 ? 'listen' : undefined)),
         ...pairs.map(id => find(id,'lb')), ...pairs.map((id,i) => find(id,'de', i % 2 ? undefined : 'listen')),
         ...dialogues.filter(e => pairs.includes(e.pair.id)), ...speaking.filter(e => pairs.includes(e.pair.id))];
-      const items = [...pairs.map(id => find(id, 'de')),
-        ...activities.filter(e => e.mode === 'match' && pairs.includes(e.pair.id)),
-        ...pairs.flatMap(id => [
-          ...activities.filter(e => e.pair.id === id && e.mode === 'puzzle'), find(id,'lb'),
-          ...activities.filter(e => e.pair.id === id && e.mode === 'story'),
-          ...dialogues.filter(e => e.pair.id === id),
-          ...(includeSpeaking ? speaking.filter(e => e.pair.id === id) : []),
-        ])];
+      const inPhase = e => pairs.includes(e.pair.id);
+      const tasks = activities.filter(inPhase);
+      const items = [
+        ...tasks.filter(e => e.mode === 'match'),
+        ...pairs.map(id => find(id, 'de')),
+        ...speaking.filter(inPhase),
+        ...tasks.filter(e => e.mode === 'puzzle'),
+        ...tasks.filter(e => e.mode === 'story'),
+        ...dialogues.filter(inPhase),
+        ...pairs.map(id => find(id, 'lb')),
+      ];
       return { oldItems, label: `Abschnitt ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
     });
     return { ...lesson, phases };

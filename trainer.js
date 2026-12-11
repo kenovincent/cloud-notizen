@@ -3,7 +3,7 @@ import { mountActivity } from './activity-controls.js?v=aufgabenmix';
 import { activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=aufgabenmix';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=aufgabenmix';
-import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=aufgabenmix';
+import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=lernfolge';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -12,12 +12,11 @@ const answer = $('answer');
 const feedback = $('feedback');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = { practice: 'Dein Lernpfad', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
-const includeSpeaking = false;
 const isSpoken = e => e?.mode === 'produce' || e?.mode === 'speak';
 const isInteractive = e => ['match','puzzle','story'].includes(e?.mode);
 const solution = e => e.solution ?? e.pair[e.target];
 let interaction;
-const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises, speakingExercises, activities, includeSpeaking);
+const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises, speakingExercises, activities);
 const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
 const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
 const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
@@ -697,7 +696,7 @@ async function syncProgress(account, version, initial = false) {
         const exercise = exercisesById.get(attempt.exercise);
         if (exercise) past.set(skillId(exercise), attempt);
       }
-      const due = dailyItems(allExercises.filter(e => e.mode !== 'listen' && (includeSpeaking || e.mode !== 'speak')), progress, reviewCards, memory).filter(e => !past.has(skillId(e)));
+      const due = dailyItems(allExercises.filter(e => e.mode !== 'listen'), progress, reviewCards, memory).filter(e => !past.has(skillId(e)));
       const {data, error} = await db.rpc('open_trainer_path', {
         p_day: today, p_anchor: nextPathAction(course, progress).phase?.marker ?? 'end',
         p_tasks: [...Array.from(past.values(), a => a.exercise), ...due.map(e => e.id)],
