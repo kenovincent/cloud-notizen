@@ -30,7 +30,9 @@ const ruleClips = {
 };
 
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: false });
-const dayKey = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+const berlinDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
+const pathDate = new Intl.DateTimeFormat('de-DE', {day:'numeric', month:'short', timeZone:'UTC'});
+const dayKey = () => berlinDay.format(new Date());
 let memory = new Map();
 const exercisesById = new Map(allExercises.map(e => [e.id, e]));
 let paths = [];
@@ -142,6 +144,7 @@ function showView(view, focus = false) {
   }
   if (view === 'practice' && focus && current) updateExerciseAudio(true);
   else pronunciation.stop();
+  if (view === 'vocabulary' || view === 'grammar') drawReferences();
   $('page-title').textContent = titles[view];
   if (focus) $('page-title').focus();
 }
@@ -194,21 +197,58 @@ function confirmStart(id) {
   (link.hidden ? launchDialog.querySelector('button') : link).focus();
 }
 
+const appTitle = document.title;
+let routePending = false;
+function displayRoute() {
+  if (pending) { routePending = true; return; }
+  routePending = false;
+  if (!todayPath || $('learn').hidden) return;
+  stopSpeaking();
+  pronunciation.stop();
+  if (launchDialog.open) launchDialog.close();
+  current = undefined;
+  round = undefined;
+  replay = undefined;
+  const url = new URL(location.href);
+  const id = url.searchParams.get('runde');
+  if (todayPath.day !== dayKey()) {
+    syncProgress(userId, sessionVersion, true);
+    return;
+  }
+  const action = id && selectedRound(id);
+  document.body.classList.toggle('round-window', Boolean(action));
+  document.title = action?.lesson?.title ?? (action ? 'Tagesrunde' : appTitle);
+  showView('practice');
+  if (action?.items.length) {
+    if (action.kind === 'phase' && !action.marker) {
+      replay = { lesson: action.lesson, index: action.lesson.phases.indexOf(action.phase) };
+    }
+    startRound(action);
+  } else {
+    if (id) {
+      url.searchParams.delete('runde');
+      history.replaceState(null, '', url);
+    }
+    showReady();
+  }
+}
+
 function returnToPath() {
   const url = new URL(location.href);
   url.searchParams.delete('runde');
-  location.replace(url.href);
+  history.replaceState(null, '', url);
+  displayRoute();
 }
 
 function drawProgress() {
+  if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
+  if (document.body.classList.contains('round-window')) return;
   const completed = course.filter((lesson) => lessonComplete(lesson, progress));
   const nextUnit = nextPathAction(course, progress).phase;
   const running = Boolean(current);
   $('total-progress').textContent = `${completed.length} / ${course.length} Stationen`;
   $('course-progress').max = course.length;
   $('course-progress').value = completed.length;
-  if (round) $('round-points').textContent = `${calculateScore(round).points} Punkte`;
-
   drawPath(nextUnit, running);
 }
 
@@ -255,7 +295,7 @@ function drawPath(nextUnit, running) {
       const today = path.day === todayPath.day;
       const rounds = pathRounds(path);
       if (!rounds.some(part => today || part.done)) continue;
-      const date = new Intl.DateTimeFormat('de-DE', {day:'numeric', month:'short', timeZone:'UTC'}).format(new Date(path.day));
+      const date = pathDate.format(new Date(path.day));
       const list = section(today ? 'Heute wiederholen' : `Wiederholt am ${date}`, '#316a89', 'repeat');
       rounds.forEach((part, i) => {
         if (!today && !part.done) return;
@@ -286,6 +326,15 @@ function drawPath(nextUnit, running) {
 }
 
 function drawReferences() {
+  if (!$('grammar').hidden) {
+    const practiced = new Set(allExercises.filter(isSolved).flatMap(exercise => exercise.pair.rules ?? []));
+    for (const badge of $('rules').querySelectorAll('[data-rule]')) {
+      const seen = practiced.has(badge.dataset.rule);
+      badge.dataset.practiced = String(seen);
+      badge.textContent = seen ? 'Geübt' : 'Noch offen';
+    }
+  }
+  if ($('vocabulary').hidden) return;
   const learnedWords = learnedVocabulary();
   const query = normalize($('vocab-search').value);
   const list = $('word-list');
@@ -322,12 +371,7 @@ function drawReferences() {
   empty.hidden = matches.length > 0;
   empty.textContent = learnedWords.size ? 'Keine passenden Vokabeln gefunden.' : 'Deine ersten Wörter erscheinen nach dem Üben.';
 
-  const practiced = new Set(allExercises.filter(isSolved).flatMap((exercise) => exercise.pair.rules ?? []));
-  for (const badge of $('rules').querySelectorAll('[data-rule]')) {
-    const seen = practiced.has(badge.dataset.rule);
-    badge.dataset.practiced = String(seen);
-    badge.textContent = seen ? 'Geübt' : 'Noch offen';
-  }
+
 }
 
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -593,6 +637,7 @@ async function advance() {
     pending = false;
     $('next').disabled = false;
     $('end-round').disabled = false;
+    if (routePending) displayRoute();
   }
 }
 
@@ -682,6 +727,7 @@ async function submitAnswer(reveal, transcript) {
     $('reveal').disabled = finished;
     $('logout').disabled = false;
     $('end-round').disabled = false;
+    if (routePending) displayRoute();
   }
 }
 
@@ -726,18 +772,8 @@ async function syncProgress(account, version, initial = false) {
     if (initial || $('learn').hidden) {
       replay = undefined;
       $('vocab-search').value = '';
-      showView('practice');
-      showReady();
       $('learn').hidden = false;
-      const id = new URLSearchParams(location.search).get('runde');
-      if (id) {
-        const action = selectedRound(id);
-        if (!action?.items.length) { returnToPath(); return; }
-        if (action.kind === 'phase' && !action.marker) replay = { lesson: action.lesson, index: action.lesson.phases.indexOf(action.phase) };
-        document.body.classList.add('round-window');
-        document.title = action.lesson?.title ?? 'Tagesrunde';
-        startRound(action);
-      }
+      displayRoute();
     } else {
       drawProgress();
     }
@@ -784,7 +820,13 @@ function buildInterface() {
   sounds.onchange = () => {
     try { localStorage.setItem('trainer-game-sounds', sounds.checked ? 'on' : 'off'); } catch {}
   };
-  $('launch-link').onclick = () => launchDialog.close();
+  $('launch-link').onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    history.pushState(null, '', event.currentTarget.href);
+    displayRoute();
+  };
+  window.addEventListener('popstate', displayRoute);
   $('end-round').onclick = () => { if (!pending) endRound(); };
   $('back-to-lessons').onclick = returnToPath;
   $('vocab-search').oninput = drawReferences;
@@ -865,7 +907,7 @@ async function start() {
     if (userId && !pending && !current && todayPath?.day !== dayKey()) syncProgress(userId, sessionVersion);
   }, 60000);
   window.addEventListener('focus', () => {
-    if (userId && !pending && !$('learn').hidden) syncProgress(userId, sessionVersion);
+    if (userId && !pending && !current && !$('learn').hidden) syncProgress(userId, sessionVersion);
   });
 }
 
