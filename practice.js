@@ -35,21 +35,16 @@ export function buildCourse(lessons, translations, listening, dialogues, speakin
   });
 }
 const separateSkill = e => ['speak','puzzle','match','story'].includes(e.mode);
-export const skillId = e => separateSkill(e) ? e.id : `${e.pair.id}:${e.target}`;
+// A repeat of the same exercise reuses its card; another format has its own ID.
+export const skillId = exercise => exercise.id;
+
 export function dailyItems(all, progress, legacy, memory, now = Date.now()) {
-  const groups = new Map();
-  for (const e of all) {
-    if (!progress.has(e.id)) continue;
-    const key = skillId(e);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(e);
-  }
-  return [...groups].map(([key, formats]) => {
-    const row = memory.get(key);
-    const due = row ? Date.parse(row.card.due) : Math.min(...formats.map(e => Date.parse(legacy.get(e.id)?.due_at) || 0));
-    const exercise = formats[(row?.revision ?? Number(formats[0].target === 'de')) % formats.length];
+  return all.filter(exercise => progress.has(exercise.id)).map(exercise => {
+    const row = memory.get(exercise.id);
+    const due = row ? Date.parse(row.card.due) : Date.parse(legacy.get(exercise.id)?.due_at) || 0;
     return { exercise, due };
-  }).filter(item => item.due <= now).sort((a,b) => a.due-b.due)
+  }).filter(item => item.due <= now)
+    .sort((a,b) => a.due-b.due)
     .map(item => item.exercise);
 }
 // Keep the initial rounds fixed. Only missed first attempts enter the retry rounds.

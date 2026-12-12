@@ -3,7 +3,7 @@ import { mountActivity } from './activity-controls.js?v=aufgabenmix';
 import { activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=aufgabenmix';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=aufgabenmix';
-import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=lernfolge';
+import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=einzelkarten';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
