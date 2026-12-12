@@ -1,5 +1,5 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
-import { mountActivity } from './activity-controls.js?v=aufgabenmix';
+import { mountActivity } from './activity-controls.js?v=wortpaare';
 import { activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=aufgabenmix';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=aufgabenmix';
@@ -501,7 +501,7 @@ function drawExercise(focus = false) {
   $('lesson-progress').value = round.results.size;
   $('prompt').textContent = current.prompt ?? (current.mode === 'speak' ? `Sag „${current.pair.lb.replace(/[!?.]+$/, '')}“.` : isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb']);
   $('context').textContent = isListening || isDialogue ? '' : current.pair.context ?? '';
-  const instructions = { produce: 'Sag es auf Libanesisch.', puzzle: 'Tippe die Wörter in der richtigen Reihenfolge an.', match: 'Erst Deutsch antippen, dann Libanesisch.', story: 'Hör zu und wähle die Antwort.' };
+  const instructions = { produce: 'Sag es auf Libanesisch.', puzzle: 'Tippe die Wörter in der richtigen Reihenfolge an.', match: 'Tippe je ein Wort pro Spalte an.', story: 'Hör zu und wähle die Antwort.' };
   if (instructions[current.mode]) $('context').textContent = [instructions[current.mode], current.pair.context].filter(Boolean).join(' ');
   $('answer-label').textContent = isDialogue ? 'Deine Antwort auf Libanesisch' : 'Deine Übersetzung';
   $('show-transcript').hidden = speaking || tiles || !current.mode;

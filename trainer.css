@@ -290,4 +290,12 @@ summary { font-weight: 760; cursor: pointer; }
 .tile-line { min-height: 3rem; padding: .5rem; border-bottom: 2px solid currentColor; margin-bottom: .75rem; }
 .pair-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .pair-grid > div { display: grid; align-content: start; gap: .5rem; }
-#activity-controls [aria-pressed="true"] { outline: 3px solid currentColor; outline-offset: -3px; }
+#activity-controls .tile-bank [aria-pressed="true"] { outline: 3px solid currentColor; outline-offset: -3px; }
+
+#activity-controls .pair-grid .button { position: relative; padding-inline: 1.65rem; background: white; }
+#activity-controls .pair-grid [data-pair] { background: var(--pair-fill, #e1e9fa); border-color: var(--pair-edge, #6482af); }
+.pair-grid [data-pair="1"] { --pair-fill: #d7eee7; --pair-edge: #4a8979; }
+.pair-grid [data-pair="2"] { --pair-fill: #ffe6bc; --pair-edge: #af8143; }
+.pair-grid [data-pair="3"] { --pair-fill: #e9def7; --pair-edge: #9272af; }
+.pair-grid [data-pair="4"] { --pair-fill: #ffdeda; --pair-edge: #b17268; }
+.pair-number { position: absolute; inset-inline-start: .4rem; top: 50%; transform: translateY(-50%); font-size: .75rem; font-variant-numeric: tabular-nums; }

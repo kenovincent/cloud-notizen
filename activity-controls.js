@@ -53,30 +53,53 @@ export function mountActivity(root, exercise, words, changed) {
     const columns = [document.createElement('div'), document.createElement('div')];
     bank.append(...columns);
     const members = exercise.members;
-    const assignments = new Map();
-    const left = new Map();
-    let selected;
-    const label = p => words[p.words[0]][1];
-    for (const p of members) {
-      const b = button(columns[0], label(p), () => {
-        selected = p;
-        for (const [member, node] of left) node.setAttribute('aria-pressed', String(member === selected));
-      });
-      b.setAttribute('aria-pressed','false');
-      left.set(p,b);
-    }
-    for (const p of shuffle(members)) button(columns[1], p.lb, () => {
-      if (!selected) return;
-      for (const [member, partner] of assignments) {
-        if (partner === p) { assignments.delete(member); left.get(member).textContent = label(member); }
+    const tiles = [];
+    let pending;
+    const mark = (tile, number) => {
+      tile.number = number;
+      tile.badge.textContent = number ?? '';
+      tile.node.setAttribute('aria-pressed', String(number !== undefined));
+      tile.node.setAttribute('aria-label', number ? tile.label + ', Paar ' + number : tile.label);
+      if (number) tile.node.dataset.pair = String(number);
+      else delete tile.node.dataset.pair;
+    };
+    function choose(tile) {
+      if (tile.number) {
+        const number = tile.number;
+        for (const other of tiles) if (other.number === number) mark(other);
+        if (pending === tile) pending = undefined;
+      } else if (pending && tile.side !== pending.side) {
+        mark(tile, pending.number);
+        pending = undefined;
+      } else {
+        if (pending) mark(pending);
+        let number = 1;
+        while (tiles.some(other => other.number === number)) number++;
+        mark(tile, number);
+        pending = tile;
       }
-      assignments.set(selected,p);
-      left.get(selected).textContent = label(selected) + ' · ' + p.lb;
-      left.get(selected).setAttribute('aria-pressed','false');
-      selected = null;
-      const complete = assignments.size === members.length;
-      changed(complete ? members.map(m => label(m) + ' – ' + assignments.get(m).lb).join(' · ') : '',
-        complete && members.every(m => assignments.get(m) === m));
-    });
+      if (!tiles.every(other => other.number) || pending) {
+        changed('', false);
+        return;
+      }
+      const pairs = tiles.filter(other => other.side === 0).map(left => [
+        left, tiles.find(right => right.side === 1 && right.number === left.number)
+      ]);
+      changed(pairs.map(([left,right]) => left.label + ' – ' + right.label).join(' · '),
+        pairs.every(([left,right]) => left.member === right.member));
+    }
+    for (const [side, column] of columns.entries()) {
+      for (const member of side === 0 ? members : shuffle(members)) {
+        const label = side === 0 ? words[member.words[0]][1] : member.lb;
+        const tile = {side, member, label};
+        tile.node = button(column, label, () => choose(tile));
+        tile.badge = document.createElement('span');
+        tile.badge.className = 'pair-number';
+        tile.badge.setAttribute('aria-hidden', 'true');
+        tile.node.prepend(tile.badge);
+        mark(tile);
+        tiles.push(tile);
+      }
+    }
   }
 }
