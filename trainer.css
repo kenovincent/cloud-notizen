@@ -53,6 +53,18 @@ body:has(#learn:not([hidden])) .tabs { display: flex; }
 .secondary:enabled:hover, .header-button:enabled:hover { background: #e5f2e8; }
 .icon-button { min-width: 46px; padding: 10px; }
 .header-button { margin-left: 0; border-radius: 50%; width: 44px; min-width: 44px; min-height: 44px; }
+.solution-help {
+  margin-inline-start: auto;
+  padding-inline: .5rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: .92rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.solution-help:enabled:hover { color: var(--ink); }
 .button:disabled { opacity: .55; }
 .eyebrow { font-size: .8rem; line-height: 1.4; font-weight: 700; letter-spacing: .115em; text-transform: uppercase; color: var(--teal); }
 .workspace-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: clamp(18px, 3vw, 30px); }
