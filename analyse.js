@@ -74,21 +74,88 @@ function schedule(){
    positions.has(key)?'Bereits bearbeitet und aktuell fällig':today?'Im heutigen Plan nicht enthalten':'Kein Tagesplan'
   ]]);
  }
- el('small','Gespeicherte nächste Termine · Zeitzone Berlin',b);
- const rows=[...memory].sort((a,b)=>Date.parse(a[1].card.due)-Date.parse(b[1].card.due));
- const counts=new Map();for(const [,r] of rows){const key=Date.parse(r.card.due)<=now?'Fällig':day(r.card.due);counts.set(key,(counts.get(key)??0)+1)}
- const bars=el('div',null,b);bars.className='bars';const max=Math.max(1,...counts.values());for(const [k,v] of counts){const col=el('div',null,bars);col.className='bucket';el('b',v,col);el('i',null,col).style.height=(v/max*75)+'px';el('span',k==='Fällig'?k:k.slice(8)+'.'+k.slice(5,7)+'.',col);col.title=k}
+ const entries = [...new Set([...active.map(e => e.id), ...memory.keys(), ...data.counts.keys()])].map(id => ({
+  id, card: memory.get(id)?.card, count: data.counts.get(id) ?? 0
+ }));
+ const charts = box('Kartenstatistik');
+ function chart(title, groups, exact = false) {
+  el('h3', title, charts);
+  const bars = el('div', null, charts);
+  bars.className = 'bars';
+  const max = Math.max(1, ...groups.map(g => g.items.length));
+  for (const {label, items} of groups) {
+   const button = el('button', null, bars);
+   button.className = 'bucket';
+   button.setAttribute('aria-label', label + ' · ' + items.length + ' Karten anzeigen');
+   el('b', items.length, button);
+   el('i', null, button).style.height = Math.round(items.length / max * 64) + 'px';
+   el('span', label, button);
+   button.onclick = () => {
+    filter.value = exact ? String(items[0].count) : '';
+    selected = exact ? null : {label, items};
+    drawCards();
+    cards.scrollIntoView({block:'start'});
+    heading.focus({preventScroll:true});
+   };
+  }
+ }
+ function group(records, key, compare) {
+  const groups = new Map();
+  for (const record of records) {
+   const k = key(record);
+   if (!groups.has(k)) groups.set(k, []);
+   groups.get(k).push(record);
+  }
+  return [...groups].sort(([a],[b]) => compare(a,b)).map(([label,items]) => ({label,items}));
+ }
+ const byCount = group(entries, x => x.count, (a,b) => a-b);
+ chart('Bewertete Antworten je Aufgabe', byCount.map(g => ({...g,label:g.label+'×'})), true);
+ const byState = group(entries, x => x.card ? stages[x.card.state] : 'Ohne FSRS-Stand', (a,b) => a.localeCompare(b,'de'));
+ chart('Karten nach Lernzustand', byState);
+ const dates = group(entries.filter(x => x.card?.due), x => Date.parse(x.card.due)<=now ? 'Fällig' : day(x.card.due),
+  (a,b) => a===b ? 0 : a==='Fällig' ? -1 : b==='Fällig' ? 1 : a.localeCompare(b));
+ if (dates.length) chart('Gespeicherte Wiederholungstermine · Berlin', dates);
  const candidates=details(b,'Jetzt fällige Aufgaben ('+due.length+')');table(candidates,['Aufgabe','Karte'],due.map(e=>[name(e.id),skillId(e)]));
  const p=box('Gespeicherte Tagespläne'); if(!plans.length)el('p','Noch kein Tagesplan gespeichert.',p);
  const select=el('select',null,p);select.setAttribute('aria-label','Tag auswählen');for(const plan of plans)el('option',plan.day,select).value=plan.day;
  const rounds=el('div',null,p);function drawPlan(){rounds.replaceChildren();const plan=plans.find(x=>x.day===select.value);if(!plan)return;const blocks=pathRounds(plan);if(!blocks.length)el('p','Beim Anlegen dieses Plans war keine Aufgabe fällig.',rounds);blocks.forEach((part,i)=>{const d=details(rounds,'Runde '+(i+1)+(part.retry?' · zweiter Versuch':'')+' · '+part.answered+'/'+part.ids.length);table(d,['Aufgabe','Ergebnis'],part.ids.map((id,j)=>[name(id),['Fehler / Hilfe','Richtig'][Number(plan.answers[part.offset+j])]??'Offen']))})} select.onchange=drawPlan;drawPlan();
- const cards=box('Karten im Detail');el('p','Wähle eine Karte für eine Vorschau. Beide Termine gelten für eine gedachte Antwort zum jetzigen Zeitpunkt.',cards);
- const picker=el('select',null,cards);picker.setAttribute('aria-label','FSRS-Karte');for(const [id] of rows)el('option',id,picker).value=id;const out=el('div',null,cards);
- function project(){out.replaceChildren();const row=memory.get(picker.value);if(!row)return;const c=row.card;
- el('p','Planposition heute · '+(positions.get(picker.value)?.map(slot=>slot.label).join(' / ')??'Keine'),out);
- el('p','Letzte gespeicherte Bewertung · '+(data.last.get(picker.value)??'Kein Versuch im geladenen Verlauf'),out);el('p',(bySkill.get(picker.value)??[]).map(e=>name(e.id)).join(' / '),out);table(out,['Zustand','Letzte Antwort','Fällig','Intervall (Tage)','Stabilität','Schwierigkeit','Antworten','Rückfälle'],[[stages[c.state],fmt(c.last_review),fmt(c.due),c.scheduled_days,num(c.stability),num(c.difficulty),c.reps,c.lapses]]);const t=new Date();table(out,['Bei einer Antwort jetzt','Nächster Termin'],[['Fehler / Hilfe',engine.Rating.Again],['Direkt richtig',engine.Rating.Good]].map(([label,r])=>[label,fmt(engine.scheduler.next(c,t,r).card.due)]))}
- picker.onchange=project;project();
- const all=details(cards,'Alle Karten nach Fälligkeit');table(all,['Karte','Aufgabe(n)','Fällig am'],rows.map(([id,r])=>[id,(bySkill.get(id)??[]).map(e=>name(e.id)).join(' / '),fmt(r.card.due)]));mechanics()
+ const cards = box('Karten im Detail');
+ const heading = cards.querySelector('h2');
+ heading.tabIndex = -1;
+ const label = el('label','Anzahl der Antworten (genau) ',cards);
+ const filter = el('input',null,label);
+ filter.type = 'number'; filter.min = '0'; filter.step = '1'; filter.placeholder = 'Alle';
+ el('p','Gezählt werden gespeicherte Bewertungen pro Aufgaben-ID, einschließlich Fehlern und Antworten mit Hilfe.',cards);
+ const reset = el('button','Filter zurücksetzen',cards);
+ const result = el('p',null,cards);
+ result.setAttribute('role','status');
+ const list = el('div',null,cards);
+ let selected = null;
+ function drawCards() {
+  list.replaceChildren();
+  const valid = filter.validity.valid;
+  const matches = (selected?.items ?? entries).filter(x => valid && (filter.value === '' || x.count === filter.valueAsNumber));
+  result.textContent = valid ? (selected ? selected.label+' · ' : '') + matches.length+' Karten' : 'Bitte eine ganze Zahl ab 0 eingeben.';
+  reset.hidden = !selected && !filter.value && valid;
+  for (const {id,card:c,count} of matches) {
+   const d = details(list,name(id)+' · '+count+'×');
+   d.ontoggle = () => {
+    if (!d.open || d.childElementCount > 1) return;
+    el('code',id,d);
+    el('p','Planposition heute · '+(positions.get(id)?.map(slot=>slot.label).join(' / ')??'Keine'),d);
+    el('p','Letzte gespeicherte Bewertung · '+(data.last.get(id)??'Keine'),d);
+    if (!c) { el('p','Für diese Aufgabe ist noch kein eigener FSRS-Stand gespeichert.',d); return; }
+    table(d,['Zustand','Fällig','Intervall (Tage)','Stabilität','Schwierigkeit','FSRS-Bewertungen','Rückfälle'],
+     [[stages[c.state],fmt(c.due),c.scheduled_days,num(c.stability),num(c.difficulty),c.reps,c.lapses]]);
+    const t = new Date();
+    table(d,['Bei einer Antwort jetzt','Nächster Termin'],[['Fehler / Hilfe',engine.Rating.Again],['Direkt richtig',engine.Rating.Good]].map(([label,r])=>[label,fmt(engine.scheduler.next(c,t,r).card.due)]));
+   };
+  }
+ }
+ filter.oninput = drawCards;
+ reset.onclick = () => { selected = null; filter.value = ''; drawCards(); filter.focus(); };
+ drawCards();
+ mechanics();
 }
 let sandbox;
 function freshLab(){
@@ -141,11 +208,27 @@ render();
 async function connect(){
  const [{createClient},{fsrs,Rating,createEmptyCard}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm'),import('https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs')]);
  engine={scheduler:fsrs({request_retention:.9,enable_fuzz:false}),Rating,createEmptyCard};const db=createClient(projectUrl,publishableKey);
+ async function loadAttempts(uid) {
+  const counts = new Map(), last = new Map();
+  let cursor;
+  for (;;) {
+   let query = db.from('trainer_attempts').select('token,exercise,correct,practiced_at').eq('owner_id',uid).order('token').limit(500);
+   if (cursor) query = query.gt('token',cursor);
+   const {data:page,error} = await query;
+   if (error) throw error;
+   for (const row of page) {
+    counts.set(row.exercise,(counts.get(row.exercise) ?? 0)+1);
+    if (!last.has(row.exercise) || Date.parse(last.get(row.exercise).practiced_at)<Date.parse(row.practiced_at)) last.set(row.exercise,row);
+   }
+   if (page.length < 500) break;
+   cursor = page[page.length-1].token;
+  }
+  return {counts,last:new Map([...last].map(([id,row])=>[id,(row.correct?'Good':'Again')+' · '+fmt(row.practiced_at)]))};
+ }
  async function load(uid){const seq=++version;data=undefined;render();if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}status.textContent='Persönlichen Lernstand laden …';
- try{const results=await Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers'],['language_review_cards','exercise_id,due_at'],['trainer_attempts','exercise,correct,practiced_at']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);if(t==='trainer_attempts')return q.order('practiced_at',{ascending:false}).limit(1000);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}));if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
- const [mem,prog,paths,old,attempts]=results.map(r=>r.data);const progress=new Map();for(const r of prog)if(!progress.has(r.exercise_id)||r.outcome==='solved')progress.set(r.exercise_id,r.outcome);const last=new Map();
- for(const a of attempts){const e=catalog.get(a.exercise);if(e&&!last.has(skillId(e)))last.set(skillId(e),(a.correct?'Good':'Again')+' · '+fmt(a.practiced_at))}
- data={last,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans:paths,legacy:new Map(old.map(r=>[r.exercise_id,r]))};status.textContent='Dein Lernkonto · Stand '+fmt(Date.now())+' Uhr';render()}catch{if(seq===version){status.textContent='Lernstand konnte nicht geladen werden. Bitte neu laden.'}}}
+ try{const [history,results]=await Promise.all([loadAttempts(uid),Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers'],['language_review_cards','exercise_id,due_at']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}))]);if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
+ const [mem,prog,paths,old]=results.map(r=>r.data);const progress=new Map();for(const r of prog)if(!progress.has(r.exercise_id)||r.outcome==='solved')progress.set(r.exercise_id,r.outcome);
+ data={...history,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans:paths,legacy:new Map(old.map(r=>[r.exercise_id,r]))};status.textContent='Dein Lernkonto · Stand '+fmt(Date.now())+' Uhr';render()}catch{if(seq===version){status.textContent='Lernstand konnte nicht geladen werden. Bitte neu laden.'}}}
  db.auth.onAuthStateChange((event,session)=>{if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>load(session?.user.id),0)})
 }
 connect().catch(()=>{status.textContent='Persönliche Daten derzeit nicht erreichbar. Der Kurskatalog ist verfügbar.'});
