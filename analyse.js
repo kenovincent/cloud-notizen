@@ -1,5 +1,5 @@
 import * as C from './course.js?v=aufgabenmix';
-import {buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=einzelkarten';
+import {buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=aufgabenabschluss';
 import {projectUrl,publishableKey} from './trainer-config.js';
 
 const course=buildCourse(C.lessons,C.exercises,C.listeningExercises,C.dialogueExercises,C.speakingExercises,C.activities);

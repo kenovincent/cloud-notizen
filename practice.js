@@ -15,9 +15,6 @@ export function buildCourse(lessons, translations, listening, dialogues, speakin
     const phases = units[lesson.id].map((ids, index) => {
       const pairs = ids.split(' ');
       const find = (id, target, mode) => all.find(e => e.pair.id === id && e.target === target && (e.mode === mode || (!mode && e.mode === 'produce')));
-      const oldItems = [...pairs.map((id,i) => find(id,'de', i % 2 ? 'listen' : undefined)),
-        ...pairs.map(id => find(id,'lb')), ...pairs.map((id,i) => find(id,'de', i % 2 ? undefined : 'listen')),
-        ...dialogues.filter(e => pairs.includes(e.pair.id)), ...speaking.filter(e => pairs.includes(e.pair.id))];
       const inPhase = e => pairs.includes(e.pair.id);
       const tasks = activities.filter(inPhase);
       const items = [
@@ -29,12 +26,11 @@ export function buildCourse(lessons, translations, listening, dialogues, speakin
         ...dialogues.filter(inPhase),
         ...pairs.map(id => find(id, 'lb')),
       ];
-      return { oldItems, label: `Abschnitt ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
+      return { label: `Abschnitt ${index + 1}`, items, marker: `unit-${pairs[0]}:lb` };
     });
     return { ...lesson, phases };
   });
 }
-const separateSkill = e => ['speak','puzzle','match','story'].includes(e.mode);
 // A repeat of the same exercise reuses its card; another format has its own ID.
 export const skillId = exercise => exercise.id;
 
@@ -64,13 +60,12 @@ export function pathRounds(path) {
   return rounds;
 }
 
-function previouslyFinished(e, progress) {
-  if (separateSkill(e)) return progress.get(e.id) === 'solved';
-  const oldPhase = e.mode === 'dialogue' ? 'dialog' : e.mode === 'listen' ? 'hoeren' : e.target === 'lb' ? 'schreiben' : 'lesen';
-  return progress.get(e.id) === 'solved' || progress.has(`path-${e.pair.lesson}-${oldPhase}:lb`);
+function exerciseSolved(exercise, progress) {
+  return progress.get(exercise.id) === 'solved';
 }
+
 export function phaseComplete(phase, progress) {
-  return progress.get(phase.marker) === 'solved' || phase.oldItems.every(e => previouslyFinished(e, progress)) || phase.items.every(e => previouslyFinished(e, progress));
+  return phase.items.every(exercise => exerciseSolved(exercise, progress));
 }
 
 export function lessonComplete(lesson, progress) {
@@ -86,7 +81,7 @@ export function nextPathAction(course, progress, replay) {
   if (nextIndex < 0) return { kind: 'done' };
   const lesson = course[nextIndex];
   const phase = lesson.phases.find(item => !phaseComplete(item, progress));
-  const items = phase.items.filter(e => !previouslyFinished(e, progress));
+  const items = phase.items.filter(e => !exerciseSolved(e, progress));
   return { kind: 'phase', lesson, phase, items, marker: phase.marker };
 }
 
