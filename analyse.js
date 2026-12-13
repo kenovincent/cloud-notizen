@@ -3,6 +3,7 @@ import {buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practic
 import {projectUrl,publishableKey} from './trainer-config.js';
 
 const course=buildCourse(C.lessons,C.exercises,C.listeningExercises,C.dialogueExercises,C.speakingExercises,C.activities);
+const pathIds = new Set(course.flatMap(lesson => lesson.phases.flatMap(phase => phase.items.map(item => item.id))));
 const types={read:'Lesen und Verstehen',produce:'Selbst formulieren',speak:'Nachsprechen',story:'Hördialog',dialogue:'Mini-Dialog',match:'Zuordnung',puzzle:'Satzbau',listen:'Hören (Altbestand)'};
 const type=e=>types[e.mode??'read'];
 const catalog=new Map(C.allExercises.map(e=>[e.id,e]));
@@ -19,7 +20,12 @@ let tab=tabs[0],data,engine,version=0;
 function el(tag,text,parent){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(parent)parent.append(n);return n}
 function box(title){const n=el('section',null,view);n.className='panel';el('h2',title,n);return n}
 function details(parent,title){const d=el('details',null,parent);el('summary',title,d);return d}
-function table(parent,heads,rows){const wrap=el('div',null,parent);wrap.className='scroll';const t=el('table',null,wrap),h=el('tr',null,el('thead',null,t));heads.forEach(s=>el('th',s,h));const b=el('tbody',null,t);for(const row of rows){const r=el('tr',null,b);row.forEach(s=>el('td',s,r))}}
+function table(parent,heads,rows,ids=[]){const wrap=el('div',null,parent);wrap.className='scroll';const t=el('table',null,wrap),h=el('tr',null,el('thead',null,t));heads.forEach(s=>el('th',s,h));const b=el('tbody',null,t);for(const [index,row] of rows.entries()){const r=el('tr',null,b);if(ids[index])markArchived(r,ids[index]);row.forEach(s=>el('td',s,r))}}
+function markArchived(node,id) {
+ if (pathIds.has(id)) return;
+ node.classList.add('archived-task');
+ node.title = 'Außerhalb des aktuellen Lernpfads';
+}
 function name(id){const e=catalog.get(id);return e?type(e)+' · '+(e.prompt??e.scene?.cue??e.pair.lb):id}
 function vocab(e){return e.pair.words.map(k=>C.words[k][0]).join(', ')}
 function lessonView(){
@@ -118,7 +124,7 @@ function schedule(){
  const candidates=details(b,'Jetzt fällige Aufgaben ('+due.length+')');table(candidates,['Aufgabe','Karte'],due.map(e=>[name(e.id),skillId(e)]));
  const p=box('Gespeicherte Tagespläne'); if(!plans.length)el('p','Noch kein Tagesplan gespeichert.',p);
  const select=el('select',null,p);select.setAttribute('aria-label','Tag auswählen');for(const plan of plans)el('option',plan.day,select).value=plan.day;
- const rounds=el('div',null,p);function drawPlan(){rounds.replaceChildren();const plan=plans.find(x=>x.day===select.value);if(!plan)return;const blocks=pathRounds(plan);if(!blocks.length)el('p','Beim Anlegen dieses Plans war keine Aufgabe fällig.',rounds);blocks.forEach((part,i)=>{const d=details(rounds,'Runde '+(i+1)+(part.retry?' · zweiter Versuch':'')+' · '+part.answered+'/'+part.ids.length);table(d,['Aufgabe','Ergebnis'],part.ids.map((id,j)=>[name(id),['Fehler / Hilfe','Richtig'][Number(plan.answers[part.offset+j])]??'Offen']))})} select.onchange=drawPlan;drawPlan();
+ const rounds=el('div',null,p);function drawPlan(){rounds.replaceChildren();const plan=plans.find(x=>x.day===select.value);if(!plan)return;const blocks=pathRounds(plan);if(!blocks.length)el('p','Beim Anlegen dieses Plans war keine Aufgabe fällig.',rounds);blocks.forEach((part,i)=>{const d=details(rounds,'Runde '+(i+1)+(part.retry?' · zweiter Versuch':'')+' · '+part.answered+'/'+part.ids.length);table(d,['Aufgabe','Ergebnis'],part.ids.map((id,j)=>[name(id),['Fehler / Hilfe','Richtig'][Number(plan.answers[part.offset+j])]??'Offen']),part.ids)})} select.onchange=drawPlan;drawPlan();
  const cards = box('Karten im Detail');
  const heading = cards.querySelector('h2');
  heading.tabIndex = -1;
@@ -126,6 +132,7 @@ function schedule(){
  const filter = el('input',null,label);
  filter.type = 'number'; filter.min = '0'; filter.step = '1'; filter.placeholder = 'Alle';
  el('p','Gezählt werden gespeicherte Bewertungen pro Aufgaben-ID, einschließlich Fehlern und Antworten mit Hilfe.',cards);
+ el('small','Rot markierte Aufgaben gehören zum früheren Kurs.',cards).className = 'archive-legend';
  const reset = el('button','Filter zurücksetzen',cards);
  const result = el('p',null,cards);
  result.setAttribute('role','status');
@@ -139,6 +146,7 @@ function schedule(){
   reset.hidden = !selected && !filter.value && valid;
   for (const {id,card:c,count} of matches) {
    const d = details(list,name(id)+' · '+count+'×');
+   markArchived(d,id);
    d.ontoggle = () => {
     if (!d.open || d.childElementCount > 1) return;
     el('code',id,d);
