@@ -281,7 +281,7 @@ function render(){
  if(personalView&&!data)return;
  if(tab===tabs[0]||tab===tabs[5])schedule();else if(tab===tabs[1])lessonView();else if(tab===tabs[2])labView();else refs(tab===tabs[4]);
 }
-for(const [parent,items] of [[personal,[tabs[0],tabs[5],tabs[2]]],[shared,[tabs[1],tabs[3],tabs[4]]]){
+for(const [parent,items] of [[personal,[tabs[0],tabs[5],tabs[2]]],[shared,[tabs[1],tabs[3],tabs[4]]]]){
  for(const t of items){const b=el('button',t,parent);b.onclick=()=>{tab=t;render()}}
 }
 const style=el('style',null,document.head);
