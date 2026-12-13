@@ -1,3 +1,4 @@
+import {spec,runnable} from './exercise-types.js?v=1';
 export const lessons = [
   { id: 'greetings', title: 'Begrüßen' },
   { id: 'intro-words', title: 'Wörter zur Person' },
@@ -271,20 +272,20 @@ export function validate(doc){
    if(!p.words?.length)fail('Vokabel fehlt');
    for(const w of p.words??[])link('word',w);
    for(const r of p.rules??[])link('rule',r);
-   if(['speak','produce'].includes(x.mode)&&(!p.clip||!x.arabicTargets?.length))fail('Audio oder arabische Referenz fehlt');
-   if(x.mode==='dialogue'){link('clip',x.scene?.clip);if(!text(x.scene?.cue)||!text(x.scene?.spoken))fail('Dialog fehlt')}
-   if(x.mode==='match'){if(x.members?.length<2||new Set(x.members.map(m=>m.words[0])).size!==x.members.length)fail('Mindestens zwei unterschiedliche Paare');for(const m of x.members)link('word',m.words[0])}
-   if(x.mode==='story'){if(!x.turns?.length||!text(x.prompt)||new Set(x.choices).size<2||!x.choices.includes(x.solution))fail('Frage, Auswahl oder Audio fehlt');for(const t of x.turns)link('clip',t)}
-   if(x.mode==='puzzle'&&x.tokens.length<2)fail('Mindestens zwei Wörter erforderlich');
+   const definition=spec(x);
+   if(!definition || !x.mode)fail('Unbekannter Aufgabentyp');
+   else definition.validate(x,p,{link,text,fail});
+
+
   }
  }
  return errors;
 }
 export function materialize(doc){
  const courses=rows(doc,'course');
- return courses.flatMap(c=>rows(doc,'station',c.id).map(s=>({id:s.id,title:(courses.length>1?c.title+' · ':'')+s.title,phases:rows(doc,'phase',s.id).map(p=>({label:p.title,marker:p.id,items:rows(doc,'task',p.id).map(t=>{
+return courses.flatMap(c=>rows(doc,'station',c.id).map(s=>({id:s.id,title:(courses.length>1?c.title+' · ':'')+s.title,phases:rows(doc,'phase',s.id).map(p=>({label:p.title,marker:p.id,items:rows(doc,'task',p.id).filter(runnable).map(t=>{
   const e=structuredClone(t);e.pair.lesson=s.id;if(e.mode==='read')delete e.mode;return e;
- })}))})));
+ })})).filter(p=>p.items.length)})).filter(s=>s.phases.length));
 }
 export let published=baseDocument;
 try{
