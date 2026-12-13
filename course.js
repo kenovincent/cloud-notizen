@@ -222,3 +222,79 @@ export function isCorrect(exercise, answer) {
     : normalize;
   return [pair[target], ...(pair[target + 'Alt'] ?? [])].some((variant) => clean(variant) === clean(answer));
 }
+
+// Course documents use independent, permanent IDs. Published data never contains a learner ID.
+import {buildCourse as originalPath} from './practice.js?v=fsrs-only';
+import {projectUrl as host,publishableKey as apiKey} from './trainer-config.js';
+export const baseDocument={};
+function seed(kind,id,fields){baseDocument[kind+'/'+id]={...fields,id,kind}}
+seed('course','base',{title:'Libanesisch im Alltag',rank:0});
+const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
+const ruleClips = {
+  address: [['Kifak', 'how-man'], ['Kifik', 'how-woman']],
+  possession: [['Esmi', 'esmi'], ['Esmak', 'esmak']],
+  copula: [['Ana men Almanya', 'from-germany']],
+  origin: [['Men wen enta', 'from-where']],
+  want: [['Baddi mayy', 'want-water']],
+  negation: [['Ma baddi schay', 'no-tea']],
+};
+for(const [id,[lb,de]] of Object.entries(words))seed('word',id,{lb,de,clip:wordClips[id]??id});
+for(const [id,r] of Object.entries(rules))seed('rule',id,{...r,audios:ruleClips[id].map(([label,clip])=>({label,clip}))});
+for(const pair of pairs){const id=pair.clip??pair.id;seed('clip',id,{title:pair.lb,builtin:id})}
+originalPath(lessons,exercises,listeningExercises,dialogueExercises,speakingExercises,activities).forEach((l,i)=>{
+ seed('station',l.id,{title:l.title,parent:'base',rank:i});
+ l.phases.forEach((p,j)=>{
+  seed('phase',p.marker,{parent:l.id,rank:j,title:p.label});
+  p.items.forEach((e,k)=>seed('task',e.id,{...e,mode:e.mode??'read',parent:p.marker,rank:k,pair:{...e.pair,clip:e.pair.clip??e.pair.id}}));
+ });
+});
+export function rows(doc,kind,parent){return Object.values(doc).filter(x=>x.kind===kind&&(parent===undefined||x.parent===parent)).sort((a,b)=>(a.rank??0)-(b.rank??0)||a.id.localeCompare(b.id))}
+export function validate(doc){
+ const errors=[],has=(kind,id)=>!!doc[kind+'/'+id],text=v=>typeof v==='string'&&v.trim();
+ if(!rows(doc,'course').length)errors.push('Mindestens ein Kurs ist erforderlich.');
+ for(const [key,x] of Object.entries(doc)){
+  const fail=m=>errors.push((x.title||x.pair?.lb||x.id)+' · '+m);
+  const {kind,id}=x;
+  if(key!==kind+'/'+id||!id)fail('Ungültige ID');
+  const link=(k,v)=>{if(!has(k,v))fail('Verweis fehlt: '+k+' / '+(v||'–'))};
+  const parent={station:'course',phase:'station',task:'phase'}[kind],child={course:'station',station:'phase',phase:'task'}[kind];
+  if(parent)link(parent,x.parent);
+  if(child&&!rows(doc,child,id).length)fail('Inhalt fehlt');
+  if(!['word','task'].includes(kind)&&!text(x.title))fail('Titel fehlt');
+  if(kind==='clip'&&!x.builtin&&!x.file)fail('Audio fehlt');
+  if(kind==='rule'){if(!text(x.text))fail('Regel fehlt');for(const a of x.audios??[])link('clip',a.clip)}
+  if(kind==='word'||kind==='task'){
+   const p=x.pair??x;
+   if(!text(p.lb)||!text(p.de))fail('Übersetzung fehlt');
+   if(p.clip)link('clip',p.clip);
+   if(kind==='word')continue;
+   if(!p.words?.length)fail('Vokabel fehlt');
+   for(const w of p.words??[])link('word',w);
+   for(const r of p.rules??[])link('rule',r);
+   if(['speak','produce'].includes(x.mode)&&(!p.clip||!x.arabicTargets?.length))fail('Audio oder arabische Referenz fehlt');
+   if(x.mode==='dialogue'){link('clip',x.scene?.clip);if(!text(x.scene?.cue)||!text(x.scene?.spoken))fail('Dialog fehlt')}
+   if(x.mode==='match'){if(x.members?.length<2||new Set(x.members.map(m=>m.words[0])).size!==x.members.length)fail('Mindestens zwei unterschiedliche Paare');for(const m of x.members)link('word',m.words[0])}
+   if(x.mode==='story'){if(!x.turns?.length||!text(x.prompt)||new Set(x.choices).size<2||!x.choices.includes(x.solution))fail('Frage, Auswahl oder Audio fehlt');for(const t of x.turns)link('clip',t)}
+   if(x.mode==='puzzle'&&x.tokens.length<2)fail('Mindestens zwei Wörter erforderlich');
+  }
+ }
+ return errors;
+}
+export function materialize(doc){
+ const courses=rows(doc,'course');
+ return courses.flatMap(c=>rows(doc,'station',c.id).map(s=>({id:s.id,title:(courses.length>1?c.title+' · ':'')+s.title,phases:rows(doc,'phase',s.id).map(p=>({label:p.title,marker:p.id,items:rows(doc,'task',p.id).map(t=>{
+  const e=structuredClone(t);e.pair.lesson=s.id;if(e.mode==='read')delete e.mode;return e;
+ })}))})));
+}
+export let published=baseDocument;
+try{
+ const response=await fetch(host+'/rest/v1/rpc/course_live',{method:'POST',headers:{apikey:apiKey,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(6000)});
+ if(!response.ok)throw Error('Kursdienst');
+ const doc=await response.json();if(Object.keys(doc).length&&!validate(doc).length){published=doc;try{localStorage.setItem('course-live-v1',JSON.stringify(doc))}catch{}}
+}catch{try{const doc=JSON.parse(localStorage.getItem('course-live-v1'));if(doc&&!validate(doc).length)published=doc}catch{}}
+export const path=materialize(published);
+const tasks=path.flatMap(l=>l.phases.flatMap(p=>p.items));
+lessons.splice(0,lessons.length,...path);
+allExercises.splice(0,allExercises.length,...tasks,...listeningExercises);
+for(const key of Object.keys(words))delete words[key];for(const w of rows(published,'word'))words[w.id]=[w.lb,w.de];
+for(const key of Object.keys(rules))delete rules[key];for(const r of rows(published,'rule'))rules[r.id]=r;
