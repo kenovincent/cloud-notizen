@@ -3,7 +3,7 @@ import { mountActivity } from './activity-controls.js?v=wortpaare';
 import { activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=aufgabenmix';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=aufgabenmix';
-import { buildCourse, calculateScore, dailyItems, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=aufgabenabschluss';
+import { buildCourse, calculateScore, refreshDailyPlan, recordPlanAnswer, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=tagesnachschub';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -37,6 +37,38 @@ let memory = new Map();
 const exercisesById = new Map(allExercises.map(e => [e.id, e]));
 let paths = [];
 let todayPath;
+let planRequest = 0;
+let dueTimer;
+function schedulePlanCheck() {
+  clearTimeout(dueTimer);
+  if (!todayPath || document.hidden) return;
+  const now = Date.now();
+  const next = [...memory.values()].map(row => Date.parse(row.card.due))
+    .concat([...reviewCards].filter(([id]) => !memory.has(id)).map(([,row]) => Date.parse(row.due_at)))
+    .filter(time => time > now);
+  dueTimer = setTimeout(checkPlan, Math.min(60000,...next.map(time => time-now+80)));
+}
+async function checkPlan() {
+  if (!userId || !todayPath || document.hidden) return;
+  if (pending) { clearTimeout(dueTimer); dueTimer=setTimeout(checkPlan,500); return; }
+  if (todayPath.day !== dayKey()) {
+    if (!current) await syncProgress(userId,sessionVersion,true);
+    schedulePlanCheck();
+    return;
+  }
+  const seq = ++planRequest, version = sessionVersion;
+  try {
+    const plan = await refreshDailyPlan(db,dayKey(),course,progress);
+    if (seq!==planRequest || version!==sessionVersion || pending) return;
+    if (JSON.stringify(plan.rounds)!==JSON.stringify(todayPath.rounds) || JSON.stringify(plan.answers)!==JSON.stringify(todayPath.answers)) {
+      paths = paths.map(p => p.day===plan.day ? plan : p);
+      todayPath = plan;
+      drawProgress();
+    }
+  } catch {
+    if (version===sessionVersion) showStatus('Tagesplan konnte nicht aktualisiert werden. Neuer Versuch folgt.',true);
+  } finally { if (seq===planRequest && version===sessionVersion) schedulePlanCheck(); }
+}
 function nextDailyIndex() {
   return todayPath ? pathRounds(todayPath).findIndex(r => !r.done) : -1;
 }
@@ -673,6 +705,7 @@ async function submitAnswer(reveal, transcript) {
     const key = skillId(exercise);
     const step = round.queue[round.index];
     step.token ??= crypto.randomUUID();
+    ++planRequest;
     const previous = memory.get(key);
     const now = new Date();
     const card = scheduler.next(previous?.card ?? createEmptyCard(now), now, firstCorrect ? Rating.Good : Rating.Again).card;
@@ -691,7 +724,7 @@ async function submitAnswer(reveal, transcript) {
       throw new Error('Review changed');
     }
     memory.set(key, { card, revision: (previous?.revision ?? 0) + 1 });
-    if (daily) todayPath.answers[round.action.offset + round.index] = firstCorrect;
+    if (daily) recordPlanAnswer(todayPath, firstCorrect);
     recordAnswer(round, round.queue[round.index].retry ? correct && !usedHelp : firstCorrect,
       helped, firstWrong ?? (reveal ? '' : submitted));
     addProgress(exercise.id, outcome);
@@ -734,41 +767,25 @@ async function submitAnswer(reveal, transcript) {
 async function syncProgress(account, version, initial = false) {
   try {
     const today = dayKey();
-    const [saved, reviews, memories, attempts, plans] = await Promise.all([
+    const [saved, reviews, memories, plans] = await Promise.all([
       db.from('language_progress').select('exercise_id, outcome').eq('owner_id', account),
       db.from('language_review_cards').select('exercise_id, stage, due_at').eq('owner_id', account),
       db.from('trainer_memory').select('skill,card,revision').eq('owner_id', account),
-      db.from('trainer_attempts').select('exercise,correct').eq('owner_id', account).eq('daily', true).eq('day', today).order('practiced_at'),
-      db.from('trainer_paths').select('day,anchor,initial_tasks,answers').eq('owner_id', account).order('day', {ascending:false}).limit(730),
+      db.from('trainer_paths').select('day,anchor,initial_tasks,answers,rounds').eq('owner_id', account).order('day', {ascending:false}).limit(730),
     ]);
     if (version !== sessionVersion || pending) return;
     if (saved.error || reviews.error) throw saved.error ?? reviews.error;
-    if (memories.error || attempts.error) throw memories.error ?? attempts.error;
+    if (memories.error) throw memories.error;
     memory = new Map(memories.data.map(row => [row.skill,row]));
     if (plans.error) throw plans.error;
     for (const row of saved.data) addProgress(row.exercise_id, row.outcome);
     reviewCards = new Map(reviews.data.map((card) => [card.exercise_id, card]));
     const history = plans.data.reverse();
-    let plan = history.find(path => path.day === today);
-    if (!plan) {
-      const past = new Map();
-      for (const attempt of attempts.data) {
-        const exercise = exercisesById.get(attempt.exercise);
-        if (exercise) past.set(skillId(exercise), attempt);
-      }
-      const due = dailyItems(allExercises.filter(e => e.mode !== 'listen'), progress, reviewCards, memory).filter(e => !past.has(skillId(e)));
-      const {data, error} = await db.rpc('open_trainer_path', {
-        p_day: today, p_anchor: nextPathAction(course, progress).phase?.marker ?? 'end',
-        p_tasks: [...Array.from(past.values(), a => a.exercise), ...due.map(e => e.id)],
-        p_prior: Array.from(past.values(), a => a.correct),
-      }).single();
-      if (error) throw error;
-      if (version !== sessionVersion || pending) return;
-      plan = data;
-      history.push(plan);
-    }
-    paths = history;
+    const plan = await refreshDailyPlan(db,today,course,progress);
+    if (version !== sessionVersion || pending) return;
+    paths = [...history.filter(p => p.day !== today), plan];
     todayPath = plan;
+    schedulePlanCheck();
     if (initial || $('learn').hidden) {
       replay = undefined;
       $('vocab-search').value = '';
@@ -903,9 +920,10 @@ async function start() {
     if (account) setTimeout(() => syncProgress(account, version, true), 0);
   });
 
-  setInterval(() => {
-    if (userId && !pending && !current && todayPath?.day !== dayKey()) syncProgress(userId, sessionVersion);
-  }, 60000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearTimeout(dueTimer);
+    else checkPlan();
+  });
   window.addEventListener('focus', () => {
     if (userId && !pending && !current && !$('learn').hidden) syncProgress(userId, sessionVersion);
   });

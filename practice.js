@@ -45,6 +45,15 @@ export function dailyItems(all, progress, legacy, memory, now = Date.now()) {
 }
 // Keep the initial rounds fixed. Only missed first attempts enter the retry rounds.
 export function pathRounds(path) {
+  if (path.rounds) {
+    let offset = 0;
+    return path.rounds.map(({ids,retry}) => {
+      const answered = Math.max(0, Math.min(ids.length, path.answers.length - offset));
+      const part = { ids, retry, offset, answered, done: answered === ids.length };
+      offset += ids.length;
+      return part;
+    });
+  }
   const initial = path.initial_tasks;
   const retries = initial.filter((_, index) => path.answers[index] === false);
   const rounds = [];
@@ -117,4 +126,24 @@ export function calculateScore(round) {
   const results = [...round.results.values()];
   const correctCount = results.filter(({ status }) => status === 'correct').length;
   return { results, correctCount, points: correctCount * POINTS_PER_ANSWER };
+}
+
+export async function refreshDailyPlan(db, day, course, progress) {
+  const active = course.flatMap(lesson => lesson.phases.flatMap(phase => phase.items.map(e => e.id)));
+  const {data,error} = await db.rpc('refresh_trainer_path', {
+    p_day: day, p_anchor: nextPathAction(course, progress).phase?.marker ?? 'end', p_active: active
+  }).single();
+  if (error) throw error;
+  return data;
+}
+
+export function recordPlanAnswer(plan, correct) {
+  const part = pathRounds(plan).find(round => !round.done);
+  if (plan.rounds && part && !correct && !part.retry) {
+    const id = part.ids[part.answered];
+    const last = plan.rounds.at(-1);
+    if (last.retry && last.ids.length < ROUND_SIZE) last.ids.push(id);
+    else plan.rounds.push({ids:[id],retry:true});
+  }
+  plan.answers.push(correct);
 }

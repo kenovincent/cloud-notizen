@@ -1,5 +1,5 @@
 import * as C from './course.js?v=aufgabenmix';
-import {buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=aufgabenabschluss';
+import {refreshDailyPlan,recordPlanAnswer,buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=tagesnachschub';
 import {projectUrl,publishableKey} from './trainer-config.js';
 
 const course=buildCourse(C.lessons,C.exercises,C.listeningExercises,C.dialogueExercises,C.speakingExercises,C.activities);
@@ -49,7 +49,7 @@ function lessonView(){
  }
 }
 function refs(grammar){const b=box(grammar?'Grammatikregeln':'Vokabelverzeichnis');for(const [id,value] of Object.entries(grammar?C.rules:C.words)){const entries=active.filter(e=>(grammar?e.pair.rules??[]:e.pair.words).includes(id));const used=data&&entries.some(e=>grammar?data.progress.get(e.id)==='solved':data.progress.has(e.id));const d=details(b,(grammar?value.title:value.join(' · '))+(data?(used?' · geübt':' · offen'):''));if(grammar){el('p',value.text,d);el('p',value.example,d)}table(d,['Station','Aufgabentyp','Inhalt'],entries.map(e=>[C.lessons.find(l=>l.id===e.pair.lesson)?.title,type(e),e.prompt??e.pair.lb]))}}
-function mechanics(){const b=box('So entsteht eine Tagesrunde');const ol=el('ol',null,b);for(const s of ['Jede Aufgabe hat eine eigene Karte mit derselben ID. Wiederholungen dieser Aufgabe aktualisieren genau diese Karte.','Direkt richtig ohne Hilfe → Good. Fehler im ersten Versuch oder Hilfe → Again. Der Trainer nutzt ts-fsrs 5.2.3 mit 90 % Ziel-Behalten und ohne Zufallsstreuung.','FSRS berechnet aus dem letzten Lernstand, der verstrichenen Zeit und der Bewertung den nächsten Termin. Stabilität beschreibt die Haltbarkeit der Erinnerung, Schwierigkeit die geschätzte Lernschwierigkeit.','Beim ersten Öffnen pro Berliner Kalendertag nimmt der Trainer bereits gesehene, jetzt fällige Karten in den Tagesplan auf. Jede Aufgabe wird anhand ihres eigenen Termins ausgewählt. Für ältere Lernstände wird ein vorhandener früherer Termin verwendet.','Der gespeicherte Plan enthält Runden mit höchstens acht Aufgaben. Fehler aus den ersten Runden bilden einen zweiten Durchgang. Später am Tag fällige Karten kommen beim nächsten Tagesplan zum Zug.'])el('li',s,ol)}
+function mechanics(){const b=box('So entsteht eine Tagesrunde');const ol=el('ol',null,b);for(const s of ['Jede Aufgabe hat eine eigene Karte mit derselben ID. Wiederholungen dieser Aufgabe aktualisieren genau diese Karte.','Direkt richtig ohne Hilfe → Good. Fehler im ersten Versuch oder Hilfe → Again. Der Trainer nutzt ts-fsrs 5.2.3 mit 90 % Ziel-Behalten und ohne Zufallsstreuung.','FSRS berechnet aus dem letzten Lernstand, der verstrichenen Zeit und der Bewertung den nächsten Termin. Stabilität beschreibt die Haltbarkeit der Erinnerung, Schwierigkeit die geschätzte Lernschwierigkeit.','Beim Öffnen und während der Nutzung nimmt der Trainer fällige Aufgaben in den heutigen Plan auf. Jede Aufgabe wird anhand ihres eigenen Termins ausgewählt. Für ältere Lernstände wird ein vorhandener früherer Termin verwendet.','Der gespeicherte Plan enthält Runden mit höchstens acht Aufgaben. Fehler aus den ersten Runden bilden einen zweiten Durchgang. Im Tagesverlauf fällig werdende Karten kommen in zusätzliche Runden. Bereits offene Karten werden übersprungen.'])el('li',s,ol)}
 function schedule(){
  if(!data){mechanics();return}
  const {memory,progress,plans,legacy}=data, now=Date.now();
@@ -201,9 +201,15 @@ function labView(){
  action('+3 Tage',()=>{sim.time+=3*86400000});
  const due=dailyItems(active,sim.progress,new Map(),sim.memory,sim.time);
  action('Tagesplan öffnen',()=>{sim.plans.set(key,{day:key,initial_tasks:due.map(e=>e.id),answers:[]})}).disabled=!!plan;
+ if(plan){
+  plan.rounds??=pathRounds(plan).map(({ids,retry})=>({ids,retry}));
+  const queued=new Set(pathRounds(plan).flatMap(r=>r.ids.slice(r.answered)));
+  const extra=due.filter(e=>!queued.has(e.id)).map(e=>e.id);
+  for(let i=0;i<extra.length;i+=8)plan.rounds.push({ids:extra.slice(i,i+8),retry:false});
+ }
  const blocks=plan?pathRounds(plan):[],open=blocks.find(b=>!b.done);
  for(const [label,correct] of [['Planaufgabe richtig',true],['Planaufgabe mit Hilfe',false]]){
-  action(label,()=>{answer(catalog.get(open.ids[open.answered]),correct);plan.answers.push(correct)}).disabled=!open;
+  action(label,()=>{answer(catalog.get(open.ids[open.answered]),correct);recordPlanAnswer(plan,correct)}).disabled=!open;
  }
  action('Simulation zurücksetzen',()=>{sandbox=freshLab()});
  el('p',sim.memory.size+' Karten · '+due.length+' fällig · '+(plan?blocks.length+' geplante Runden':'kein Tagesplan')+' · erster Abschnitt '+(phaseComplete(first,sim.progress)?'abgeschlossen':'offen'),panel);
@@ -233,10 +239,20 @@ async function connect(){
   }
   return {counts,last:new Map([...last].map(([id,row])=>[id,(row.correct?'Good':'Again')+' · '+fmt(row.practiced_at)]))};
  }
- async function load(uid){const seq=++version;data=undefined;render();if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}status.textContent='Persönlichen Lernstand laden …';
- try{const [history,results]=await Promise.all([loadAttempts(uid),Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers'],['language_review_cards','exercise_id,due_at']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}))]);if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
+ let timer;
+ async function load(uid,quiet=false){const seq=++version;clearTimeout(timer);if(!quiet){data=undefined;render();}if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}if(!quiet)status.textContent='Persönlichen Lernstand laden …';
+ try{const [history,results]=await Promise.all([loadAttempts(uid),Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers,rounds'],['language_review_cards','exercise_id,due_at']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}))]);if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
  const [mem,prog,paths,old]=results.map(r=>r.data);const progress=new Map();for(const r of prog)if(!progress.has(r.exercise_id)||r.outcome==='solved')progress.set(r.exercise_id,r.outcome);
- data={...history,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans:paths,legacy:new Map(old.map(r=>[r.exercise_id,r]))};status.textContent='Dein Lernkonto · Stand '+fmt(Date.now())+' Uhr';render()}catch{if(seq===version){status.textContent='Lernstand konnte nicht geladen werden. Bitte neu laden.'}}}
+ const todayPlan=await refreshDailyPlan(db,day(Date.now()),course,progress);
+ if(seq!==version)return;
+ const plans=[todayPlan,...paths.filter(p=>p.day!==todayPlan.day)];
+ const nextData={...history,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans,legacy:new Map(old.map(r=>[r.exercise_id,r]))};const changed=!quiet || !data || JSON.stringify([...nextData.memory])!==JSON.stringify([...data.memory]) || JSON.stringify(plans)!==JSON.stringify(data.plans) || JSON.stringify([...nextData.counts])!==JSON.stringify([...data.counts]);
+ data=nextData;
+ status.textContent='Dein Lernkonto · Stand '+fmt(Date.now())+' Uhr';
+ if(changed)render();
+ const now=Date.now();
+ const future=mem.map(r=>Date.parse(r.card.due)).concat(old.filter(r=>!data.memory.has(r.exercise_id)).map(r=>Date.parse(r.due_at))).filter(t=>t>now);
+ timer=setTimeout(()=>load(uid,true),Math.min(60000,...future.map(t=>t-now+80)))}catch{if(seq===version){status.textContent='Lernstand konnte nicht geladen werden. Bitte neu laden.'}}}
  db.auth.onAuthStateChange((event,session)=>{if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>load(session?.user.id),0)})
 }
 connect().catch(()=>{status.textContent='Persönliche Daten derzeit nicht erreichbar. Der Kurskatalog ist verfügbar.'});
