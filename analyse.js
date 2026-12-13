@@ -17,7 +17,7 @@ const day=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(
 const fmt=d=>d?new Date(d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}):'–';
 const num=n=>Number.isFinite(n)?n.toFixed(2):'–';
 const stages=['Neu','Lernen','Wiederholung','Wiederlernen'];
-let tab=tabs[0],data,engine,version=0;
+let closeLab,tab=location.hash==='#sprachlabor'?'Sprachlabor':tabs[0],data,engine,version=0;
 function el(tag,text,parent){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(parent)parent.append(n);return n}
 function box(title){const n=el('section',null,view);n.className='panel';el('h2',title,n);return n}
 function details(parent,title){const d=el('details',null,parent);el('summary',title,d);return d}
@@ -292,14 +292,17 @@ const personal=el('div',null,nav);personal.className='personal';
 const shared=el('div',null,nav);shared.className='shared';
 el('span','Kursinhalte',shared);
 function render(){
+ if(closeLab && tab==='Sprachlabor')return;
+ closeLab?.();closeLab=null;
  view.replaceChildren();
  const personalView=[tabs[0],tabs[5],tabs[2]].includes(tab);
  status.hidden=!personalView;
  for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.textContent===tab));
+ if(tab==='Sprachlabor'){closeLab=speechLab();return}
  if(tab==='Studio'||(personalView&&!data))return;
  if(tab===tabs[0]||tab===tabs[5])schedule();else if(tab===tabs[1])lessonView();else if(tab===tabs[2])labView();else refs(tab===tabs[4]);
 }
-for(const [parent,items] of [[personal,[tabs[0],tabs[5],tabs[2]]],[shared,[tabs[1],tabs[3],tabs[4]]]]){
+for(const [parent,items] of [[personal,[tabs[0],tabs[5],tabs[2]]],[shared,[tabs[1],tabs[3],tabs[4],"Sprachlabor"]]]){
  for(const t of items){const b=el('button',t,parent);b.onclick=()=>{tab=t;render()}}
 }
 const style=el('style',null,document.head);
@@ -536,4 +539,142 @@ function review(){clear('Entwurf prüfen');const changes=diff(),errors=C.validat
  el('small','Richtwerte. Audios belegen einen Teil des gemeinsamen Dateispeichers. Der JSON-Export enthält Dateiverweise.',panel);
  }
  return async uid=>{const epoch=++generation;entry.hidden=true;player.stop();if(rec?.state==='recording')rec.stop();doc=state=null;undo=[];dirty=false;if(tab==='Studio'){tab=tabs[0];render()}if(uid)try{await rpc('read');if(epoch===generation)entry.hidden=false}catch{}}
+}
+
+// Isolate inference from the console and release model memory on exit.
+function speechWorker(){
+ let whisper, model, processor;
+ onmessage=async({data:{kind,samples}})=>{
+  try{
+   const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.js');
+   T.env.allowLocalModels=false;
+   T.env.backends.onnx.wasm.numThreads=1;
+   const progress_callback=i=>{if(i.status==='progress_total')postMessage({note:'Laden · '+Math.round(i.progress)+' %'})};
+   let text;
+   if(kind==='Whisper'){
+    whisper??=await T.pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{device:'wasm',dtype:'q8',progress_callback});
+    postMessage({note:'Transkribiere …'});
+    text=(await whisper(samples,{language:'arabic',task:'transcribe',max_new_tokens:80})).text;
+   }else{
+    if(!navigator.gpu||!await navigator.gpu.requestAdapter())throw Error('WebGPU fehlt. Bitte auf einem kompatiblen Mac testen.');
+    const id='onnx-community/gemma-4-E2B-it-ONNX';
+    processor??=await T.AutoProcessor.from_pretrained(id);
+    model??=await T.Gemma4ForConditionalGeneration.from_pretrained(id,{device:'webgpu',dtype:'q4f16',progress_callback});
+    postMessage({note:'Transkribiere …'});
+    const prompt=processor.apply_chat_template([{role:'user',content:[{type:'audio'},{type:'text',text:'Transcribe the Lebanese Arabic speech verbatim in Arabic script. Preserve dialect and short vowel distinctions if audible. Return only the transcript.'}]}],{enable_thinking:false,add_generation_prompt:true});
+    const inputs=await processor(prompt,null,samples,{add_special_tokens:false});
+    const output=await model.generate({...inputs,max_new_tokens:80,do_sample:false});
+    text=processor.batch_decode(output.slice(null,[inputs.input_ids.dims.at(-1),null]),{skip_special_tokens:true})[0];
+   }
+   postMessage({text:text.trim()});
+  }catch(e){postMessage({error:e.message||String(e)})}
+ };
+}
+function speechLab(){
+ const tasks=active.filter(e=>pathIds.has(e.id)&&spec(e).input==='speech'&&e.arabicTargets?.length);
+ const panel=box('Sprachlabor');
+ if(!tasks.length)return el('p','Keine Sprechaufgaben vorhanden.',panel);
+ el('p','Eine Aufnahme · drei Transkripte · keine FSRS-Bewertung',panel);
+ const select=el('select',null,panel);select.setAttribute('aria-label','Sprechaufgabe');
+ for(const t of tasks)select.add(new Option(t.pair.lb+' · '+type(t)+' · '+t.pair.de,t.id));
+ const task=()=>tasks[select.selectedIndex];
+ const target=el('p','',panel);
+ const label=el('label',null,panel), opt=el('input',null,label);opt.type='checkbox';
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ opt.disabled=!Speech;
+ label.append(Speech?' Browser parallel testen · Audio kann an den Sprachdienst gehen':' Browsererkennung hier nicht verfügbar');
+ const bar=el('div',null,panel);bar.className='actions';
+ const button=(p,title,fn)=>{const b=el('button',title,p);b.onclick=fn;return b};
+ const mic=button(bar,'Aufnehmen',record), demo=button(bar,'Marhaba testen',example), clear=button(bar,'Verwerfen',reset);
+ const msg=el('p','',panel);msg.setAttribute('role','status');
+ const player=el('audio',null,panel);player.controls=true;player.style.maxWidth='100%';
+ const results=box('Vergleich');
+ el('p','Whisper und Gemma laufen lokal. Der erste Start lädt das Modell. Verglichen wird der Wortlaut, die Aussprache bleibt ungeprüft.',results);
+ const rows={},buttons=[];
+ for(const [name,info] of [['Browser','ar-LB · live'],['Whisper','Tiny · ca. 40 MB'],['Gemma','4 E2B · experimentell · mehrere GB · WebGPU']]){
+  const row=el('div',null,results);row.style.cssText='padding:14px 0;border-top:1px solid #dce5e1;overflow-wrap:anywhere';
+  el('strong',name+' ',row);el('small',info,row);
+  rows[name]=el('p','',row);rows[name].setAttribute('aria-live','polite');
+  if(name!=='Browser')buttons.push(button(row,name+' starten',()=>run(name)));
+ }
+ let url,blob,worker,rec,stream,asr,timer,epoch=0,busy=false;
+ const stop=()=>stream?.getTracks().forEach(t=>t.stop());
+ function controls(){for(const b of buttons)b.disabled=!blob||busy;player.hidden=!blob;select.disabled=demo.disabled=busy;opt.disabled=!Speech||busy;mic.disabled=busy&&!rec;mic.textContent=rec?'Stopp':'Aufnehmen'}
+ function reset(){
+  epoch++;clearTimeout(timer);worker?.terminate();worker=null;
+  if(rec?.state==='recording')rec.stop();rec=null;stop();asr?.abort();asr=null;
+  player.pause();player.removeAttribute('src');if(url)URL.revokeObjectURL(url);url=blob=null;busy=false;
+  target.textContent='Erwartet · '+task().arabicTargets.join(' / ');
+  for(const p of Object.values(rows))p.textContent='—';msg.textContent='Bis zu 12 Sekunden aufnehmen oder das Kursbeispiel nutzen.';controls();
+ }
+ select.onchange=reset;reset();
+ function report(name,text){
+  const known=[...new Set(tasks.filter(t=>C.matchesSpeech(t,text)).map(t=>t.pair.lb))];
+  const match=C.matchesSpeech(task(),text);
+  const verdict=!text?'Kein Text erkannt':known.length>1?'Mehrdeutig':match?'Text passt':'Text weicht ab';
+  rows[name].textContent=[verdict,known.join(' / '),text].filter(Boolean).join(' · ');
+ }
+ function ready(data){blob=data;player.src=url=URL.createObjectURL(blob);busy=false;msg.textContent='Probe bereit. Modelle einzeln starten.';controls()}
+ async function example(){
+  const t=tasks.find(t=>t.pair.id==='hello');if(!t)return;
+  select.value=t.id;reset();const id=epoch;busy=true;controls();msg.textContent='Lade Beispiel …';
+  try{
+   const response=await fetch('./pronunciation.mp3');if(!response.ok)throw Error();
+   const bytes=new Uint8Array(await response.arrayBuffer());
+   const ctx=new OfflineAudioContext(1,16000,16000), decoded=await ctx.decodeAudioData(bytes.buffer);
+   const pcm=decoded.getChannelData(0).slice(0,15035),wav=new DataView(new ArrayBuffer(44+pcm.length*2));
+   for(const [offset,str] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])for(let i=0;i<str.length;i++)wav.setUint8(offset+i,str.charCodeAt(i));
+   for(const [i,n] of [[4,wav.byteLength-8],[16,16],[24,16000],[28,32000],[40,pcm.length*2]])wav.setUint32(i,n,true);
+   for(const [i,n] of [[20,1],[22,1],[32,2],[34,16]])wav.setUint16(i,n,true);
+   pcm.forEach((v,i)=>wav.setInt16(44+2*i,Math.max(-1,Math.min(1,v))*32767,true));
+   if(id===epoch){ready(new Blob([wav],{type:'audio/wav'}));rows.Browser.textContent='Nur mit Live-Mikrofon'}
+  }catch{if(id===epoch){reset();msg.textContent='Beispiel nicht verfügbar.'}}
+ }
+
+ async function record(){
+  if(rec){if(rec.state==='recording')rec.stop();return}
+  reset();const id=epoch;busy=true;controls();msg.textContent='Mikrofon wird geöffnet …';
+  try{
+   const s=await navigator.mediaDevices.getUserMedia({audio:true});
+   if(id!==epoch){s.getTracks().forEach(t=>t.stop());return}
+   stream=s;const chunks=[];rec=new MediaRecorder(s);
+   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   rec.onstop=()=>{
+    if(id!==epoch)return;
+    clearTimeout(timer);stop();try{asr?.stop()}catch{}
+    rec=null;
+    if(chunks.length)ready(new Blob(chunks,{type:chunks[0].type}));else{reset();msg.textContent='Keine Aufnahme erhalten.'}
+   };
+   rec.start();timer=setTimeout(()=>{if(rec?.state==='recording')rec.stop()},12000);controls();msg.textContent='Sprich jetzt …';
+   if(opt.checked&&Speech)try{
+    asr=new Speech();asr.lang='ar-LB';asr.maxAlternatives=1;
+    rows.Browser.textContent='Hört zu …';
+    asr.onresult=e=>{if(id===epoch)report('Browser',Array.from(e.results,r=>r[0].transcript).join(' ').trim())};
+    asr.onerror=e=>{if(id===epoch)rows.Browser.textContent='Browser · '+e.error};
+    asr.onend=()=>{if(id===epoch&&rows.Browser.textContent==='Hört zu …')report('Browser','')};asr.start();
+   }catch{rows.Browser.textContent='Browsererkennung nicht verfügbar.'}
+  }catch(e){if(id===epoch){reset();msg.textContent='Aufnahme nicht möglich · '+e.message}}
+ }
+ async function run(kind){
+  if(kind==='Gemma'&&!confirm('Gemma 4 benötigt mehrere GB Download und viel Grafikspeicher. Auf diesem Gerät starten?'))return;
+  const id=epoch,p=rows[kind];busy=true;controls();p.textContent='Starte …';
+  function fail(error){if(id!==epoch)return;worker?.terminate();worker=null;p.textContent='Test fehlgeschlagen · '+error;busy=false;controls()}
+  try{
+   const ctx=new OfflineAudioContext(1,16000,16000),buffer=await ctx.decodeAudioData(await blob.arrayBuffer());
+   if(id!==epoch)return;
+   const samples=buffer.getChannelData(0).slice();
+   if(!samples.some(x=>Math.abs(x)>.002))throw Error('Aufnahme zu leise');
+   if(!worker){const script=URL.createObjectURL(new Blob(['('+speechWorker.toString()+')()'],{type:'text/javascript'}));worker=new Worker(script,{type:'module'});URL.revokeObjectURL(script)}
+   worker.onerror=e=>fail(e.message||'Modul konnte nicht starten');
+   worker.onmessage=({data})=>{
+    if(id!==epoch)return;
+    if(data.error)return fail(data.error);
+    if(data.note){p.textContent=data.note;return}
+    report(kind,data.text);busy=false;controls();
+   };
+   worker.postMessage({kind,samples},[samples.buffer]);
+  }catch(e){fail(e.message)}
+ }
+ window.addEventListener('pagehide',reset);
+ return ()=>{window.removeEventListener('pagehide',reset);reset()};
 }
