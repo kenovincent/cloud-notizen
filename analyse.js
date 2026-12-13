@@ -81,7 +81,7 @@ function schedule(){
   ]]);
  }
  const entries = [...new Set([...active.map(e => e.id), ...memory.keys(), ...data.counts.keys()])].map(id => ({
-  id, card: memory.get(id)?.card, count: data.counts.get(id) ?? 0
+  id, correct: data.correctCounts.get(id) ?? 0, card: memory.get(id)?.card, count: data.counts.get(id) ?? 0
  }));
  const charts = box('Kartenstatistik');
  function chart(title, groups, exact = false) {
@@ -114,6 +114,42 @@ function schedule(){
   }
   return [...groups].sort(([a],[b]) => compare(a,b)).map(([label,items]) => ({label,items}));
  }
+ el('h3','Antwortstufen im aktuellen Lernpfad',charts);
+ el('p','Jedes Feld zählt Aufgaben mit derselben Antwortbilanz. Eine Antwort mit Hilfe zählt als Fehler. Tippe auf eine Zahl, um die Karten und ihre FSRS-Termine zu sehen.',charts);
+ const pathEntries = entries.filter(entry => pathIds.has(entry.id));
+ const columns = [...new Set(pathEntries.map(entry => entry.correct))].sort((a,b) => a-b);
+ const levels = group(pathEntries, entry => entry.count-entry.correct, (a,b) => a-b);
+ const wrap = el('div',null,charts);
+ wrap.className = 'scroll';
+ const grid = el('table',null,wrap);
+ grid.className = 'answer-levels';
+ el('caption','Spalten: direkt richtig · Zeilen: Fehler / Hilfe',grid);
+ const header = el('tr',null,el('thead',null,grid));
+ el('th','Fehler ↓ / Richtig →',header);
+ for (const correct of columns) el('th',correct,header).scope='col';
+ const body = el('tbody',null,grid);
+ const peak = Math.max(1,...levels.flatMap(level => columns.map(correct => level.items.filter(entry => entry.correct === correct).length)));
+ for (const level of levels) {
+  const row = el('tr',null,body);
+  el('th',level.label,row).scope='row';
+  for (const correct of columns) {
+   const cell = el('td',null,row);
+   const items = level.items.filter(entry => entry.correct === correct);
+   if (!items.length) { cell.textContent='–'; continue; }
+   const label = correct+' richtig · '+level.label+' Fehler / Hilfe';
+   const button = el('button',items.length,cell);
+   button.style.backgroundColor = 'hsl(160 38% '+(96-34*items.length/peak)+'%)';
+   button.setAttribute('aria-label',label+' · '+items.length+' Karten anzeigen');
+   button.onclick = () => {
+    selected = {label,items};
+    filter.value = '';
+    drawCards();
+    cards.scrollIntoView({block:'start'});
+    heading.focus({preventScroll:true});
+   };
+  }
+ }
+ el('small','FSRS berücksichtigt zusätzlich Zeitpunkt und Reihenfolge der Antworten. Karten derselben Antwortstufe können deshalb unterschiedliche Termine haben.',charts);
  const byCount = group(entries, x => x.count, (a,b) => a-b);
  chart('Bewertete Antworten je Aufgabe', byCount.map(g => ({...g,label:g.label+'×'})), true);
  const byState = group(entries, x => x.card ? stages[x.card.state] : 'Ohne FSRS-Stand', (a,b) => a.localeCompare(b,'de'));
@@ -150,6 +186,8 @@ function schedule(){
    d.ontoggle = () => {
     if (!d.open || d.childElementCount > 1) return;
     el('code',id,d);
+    const correct = data.correctCounts.get(id) ?? 0;
+    el('p','Antwortbilanz · '+correct+' richtig · '+(count-correct)+' Fehler / Hilfe',d);
     el('p','Planposition heute · '+(positions.get(id)?.map(slot=>slot.label).join(' / ')??'Keine'),d);
     el('p','Letzte gespeicherte Bewertung · '+(data.last.get(id)??'Keine'),d);
     if (!c) { el('p','Für diese Aufgabe ist noch kein eigener FSRS-Stand gespeichert.',d); return; }
@@ -225,7 +263,7 @@ async function connect(){
  const [{createClient},{fsrs,Rating,createEmptyCard}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm'),import('https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs')]);
  engine={scheduler:fsrs({request_retention:.9,enable_fuzz:false}),Rating,createEmptyCard};const db=createClient(projectUrl,publishableKey);
  async function loadAttempts(uid) {
-  const counts = new Map(), last = new Map();
+  const correctCounts = new Map(), counts = new Map(), last = new Map();
   let cursor;
   for (;;) {
    let query = db.from('trainer_attempts').select('token,exercise,correct,practiced_at').eq('owner_id',uid).order('token').limit(500);
@@ -233,13 +271,14 @@ async function connect(){
    const {data:page,error} = await query;
    if (error) throw error;
    for (const row of page) {
+    if (row.correct) correctCounts.set(row.exercise,(correctCounts.get(row.exercise) ?? 0)+1);
     counts.set(row.exercise,(counts.get(row.exercise) ?? 0)+1);
     if (!last.has(row.exercise) || Date.parse(last.get(row.exercise).practiced_at)<Date.parse(row.practiced_at)) last.set(row.exercise,row);
    }
    if (page.length < 500) break;
    cursor = page[page.length-1].token;
   }
-  return {counts,last:new Map([...last].map(([id,row])=>[id,(row.correct?'Good':'Again')+' · '+fmt(row.practiced_at)]))};
+  return {correctCounts,counts,last:new Map([...last].map(([id,row])=>[id,(row.correct?'Good':'Again')+' · '+fmt(row.practiced_at)]))};
  }
  let timer;
  async function load(uid,quiet=false){const seq=++version;clearTimeout(timer);if(!quiet){data=undefined;render();}if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}if(!quiet)status.textContent='Persönlichen Lernstand laden …';
