@@ -546,7 +546,7 @@ function speechWorker(){
  let whisper, model, processor;
  onmessage=async({data:{kind,samples}})=>{
   try{
-   const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.web.js');
+   const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.js');
    T.env.allowLocalModels=false;
    T.env.backends.onnx.wasm.numThreads=1;
    const progress_callback=i=>{if(i.status==='progress_total')postMessage({note:'Laden · '+Math.round(i.progress)+' %'})};
