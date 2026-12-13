@@ -56,22 +56,30 @@ function schedule(){
  const due=dailyItems(active.filter(e=>pathIds.has(e.id)),progress,null,memory,now);
  const today=plans.find(p=>p.day===day(now));
  const positions=new Map();
- let remaining=0;
+
  for(const [i,part] of (today?pathRounds(today):[]).entries()){
   for(const [j,id] of part.ids.entries()){
    const key=catalog.has(id)?skillId(catalog.get(id)):id;
    if(!positions.has(key))positions.set(key,[]);
    const result=today.answers[part.offset+j];
-   if(result===undefined)remaining++;
+
    positions.get(key).push({open:result===undefined,label:'R'+(i+1)+' / '+(j+1)+' · '+(result===undefined?'offen':result?'richtig':'Fehler / Hilfe')});
   }
  }
  const diff=due.filter(e=>!positions.get(skillId(e))?.some(slot=>slot.open));
  if(tab===tabs[0]){
+ const dueIds=new Set(due.map(e=>skillId(e)));
+ const extra=[];
+ for(const [id,slots] of positions){
+  const open=slots.filter(s=>s.open);
+  if(open.length>(dueIds.has(id)?1:0))extra.push([name(id),open.map(s=>s.label).join(', '),dueIds.has(id)?'Doppelt eingeplant':'Nicht fällig']);
+ }
  const b=box('Heute'),stats=el('div',null,b);stats.className='stats';
  const done=today?.answers.length??0;
- for(const [v,k] of [[done,'Bearbeitet'],[remaining,'Offen im Plan'],[due.length,'Jetzt fällig']]){const n=el('div',null,stats);el('strong',v,n);el('span',k,n)}
- const bar=el('progress',null,b);bar.max=done+remaining||1;bar.value=done;bar.setAttribute('aria-label','Bearbeitete Aufgaben');
+ const total=done+due.length;
+ const percent=total?Math.round(done/total*100):0;
+ for(const [v,k] of [[done,'Bearbeitet'],[due.length,'Fällig'],[percent+' %','Fortschritt']]){const n=el('div',null,stats);el('strong',v,n);el('span',k,n)}
+ const bar=el('progress',null,b);bar.max=total||1;bar.value=done;bar.setAttribute('aria-label','Bearbeitete Aufgaben');
  if(diff.length){const why=details(b,diff.length+' fällig, noch nicht eingeplant');why.className='warning';
  for(const e of diff){
   const key=skillId(e), row=details(why,key+' · '+name(e.id)),card=memory.get(key)?.card;
@@ -81,6 +89,7 @@ function schedule(){
   ]]);
  }
  }
+ if(extra.length){const warning=details(b,'Abweichung · Überzählige Planpositionen');warning.className='warning';table(warning,['Aufgabe','Position','Grund'],extra)}
  const candidates=details(b,'Fällige Aufgaben · '+due.length);if(due.length)table(candidates,['Aufgabe','Karte'],due.map(e=>[name(e.id),skillId(e)]),due.map(e=>e.id));else el('p','Keine Aufgabe fällig.',candidates);
  const p=box('Runden'); if(!plans.length)el('p','Noch kein Tagesplan gespeichert.',p);
  const select=el('select',null,p);select.setAttribute('aria-label','Tag auswählen');for(const plan of plans)el('option',plan.day,select).value=plan.day;
@@ -215,56 +224,65 @@ function schedule(){
 }
 let sandbox;
 function freshLab(){
- return {time:Date.now(),progress:new Map(data.progress),memory:structuredClone(data.memory),plans:new Map(structuredClone(data.plans).map(p=>[p.day,p])),log:[],selected:course[0].phases[0].items[0].id};
+ return {time:Date.now(),progress:new Map(data.progress),memory:structuredClone(data.memory),plans:new Map(structuredClone(data.plans).map(p=>[p.day,p])),log:[],selected:null};
 }
 function labView(){
  sandbox??=freshLab();
  const sim=sandbox, panel=box('Testlabor · Simulation');
- if(!engine){el('p','FSRS wird geladen.',panel);return}
- const date=new Date(sim.time),key=day(date),plan=sim.plans.get(key);
- el('p','Simulationszeit '+fmt(date)+' Uhr. Kopie des gewählten Kontos. Änderungen bleiben lokal.',panel);
- const select=el('select',null,panel);select.setAttribute('aria-label','Aufgabe simulieren');
- for(const e of active)el('option',name(e.id)+' · '+e.id,select).value=e.id;
+ const date=new Date(sim.time),key=day(date);
+ const pool=active.filter(e=>pathIds.has(e.id));
+ const due=dailyItems(pool,sim.progress,null,sim.memory,sim.time);
+ const plan=sim.plans.get(key)??{day:key,answers:[],rounds:[]};
+ sim.plans.set(key,plan);
+ const previous=pathRounds(plan).flatMap(r=>r.ids);
+ const done=plan.answers.length;
+ const waiting=new Set(due.map(e=>e.id));
+ const queue=previous.slice(done).filter(id=>waiting.delete(id)).concat([...waiting]);
+ const ids=previous.slice(0,done).concat(queue);
+ function pack(){
+  plan.rounds=[];
+  for(let i=0;i<ids.length;i+=8)plan.rounds.push({ids:ids.slice(i,i+8),retry:false});
+ }
+ pack();
+ el('p',fmt(date)+' Uhr · '+done+' bearbeitet · '+due.length+' fällig',panel);
+ const select=el('select',null,panel);select.setAttribute('aria-label','Aufgabe simulieren');select.style.width='100%';
+ for(const [label,items] of [['Jetzt fällig',queue.map(id=>catalog.get(id))],['Weitere Aufgaben',pool.filter(e=>!queue.includes(e.id))]]){
+  if(!items.length)continue;
+  const group=el('optgroup',null,select);group.label=label;
+  for(const e of items)el('option',name(e.id)+' · '+e.id,group).value=e.id;
+ }
+ sim.selected??=queue[0]??pool[0].id;
  select.value=sim.selected;select.onchange=()=>{sim.selected=select.value};
  const actions=el('div',null,panel);actions.className='actions';
- function action(label,fn){const b=el('button',label,actions);b.onclick=()=>{fn();render()};return b}
- function answer(e,correct){
-  const id=skillId(e),prior=sim.memory.get(id);
+ function action(label,fn,parent=actions){const b=el('button',label,parent);b.onclick=()=>{fn();render()};return b}
+ function answer(correct,id=sim.selected){
+  const prior=sim.memory.get(id);
   const c=engine.scheduler.next(prior?.card??engine.createEmptyCard(date),date,correct?engine.Rating.Good:engine.Rating.Again).card;
   sim.memory.set(id,{card:c,revision:(prior?.revision??0)+1});
-  if(correct||!sim.progress.has(e.id))sim.progress.set(e.id,correct?'solved':'revealed');
+  if(correct||!sim.progress.has(id))sim.progress.set(id,correct?'solved':'revealed');
+  const index=ids.indexOf(id,plan.answers.length);
+  if(index>=plan.answers.length){
+   ids.splice(index,1);ids.splice(plan.answers.length,0,id);pack();recordPlanAnswer(plan,correct);sim.selected=null;
+  }
   sim.log.unshift([fmt(date),id,correct?'Good':'Again',fmt(prior?.card.due),fmt(c.due)]);
  }
- action('Aufgabe richtig',()=>answer(catalog.get(sim.selected),true));
- action('Antwort mit Hilfe',()=>answer(catalog.get(sim.selected),false));
+ action('Richtig',()=>answer(true)).style.cssText='background:#075e50;color:white';
+ action('Fehler / Hilfe',()=>answer(false));
+ el('small','Lokale Simulation · Nur fällige Aufgaben zählen zum Tagesfortschritt.',panel);
+ const tools=details(panel,'Simulationsoptionen');
+ const extra=el('div',null,tools);extra.className='actions';
+ action('+3 Tage',()=>{sim.time+=3*86400000;sim.selected=null},extra);
  const first=course[0].phases[0];
- action('Ersten Abschnitt lösen',()=>{first.items.forEach(e=>answer(e,true));sim.progress.set(first.marker,'solved')});
+ action('Ersten Abschnitt lösen',()=>{for(const e of first.items)answer(true,e.id);sim.progress.set(first.marker,'solved')},extra);
  action('Kursupdate testen',()=>{
-  const extra={...first.items[0],id:'match-testlabor:de'};
-  const updated={...first,items:[...first.items,extra]};
+  const updated={...first,items:[...first.items,{...first.items[0],id:'match-testlabor:de'}]};
   const state=p=>phaseComplete(p,sim.progress)?'abgeschlossen':'offen';
-  sim.updateResult='Erster Abschnitt vor dem Update: '+state(first)+'. Mit zusätzlicher Zuordnung: '+state(updated)+'. Abschlussmarker: '+(sim.progress.get(first.marker)??'fehlt')+'.';
- });
+  sim.updateResult='Erster Abschnitt vor dem Update · '+state(first)+' · Danach · '+state(updated);
+ },extra);
  if(sim.updateResult)el('p',sim.updateResult,panel);
- action('+3 Tage',()=>{sim.time+=3*86400000});
- const due=dailyItems(active.filter(e=>pathIds.has(e.id)),sim.progress,new Map(),sim.memory,sim.time);
- action('Tagesplan öffnen',()=>{sim.plans.set(key,{day:key,initial_tasks:due.map(e=>e.id),answers:[]})}).disabled=!!plan;
- if(plan){
-  plan.rounds??=pathRounds(plan).map(({ids,retry})=>({ids,retry}));
-  const queued=new Set(pathRounds(plan).flatMap(r=>r.ids.slice(r.answered)));
-  const extra=due.filter(e=>!queued.has(e.id)).map(e=>e.id);
-  const tail=pathRounds(plan).at(-1);
-  if(tail && !tail.retry && !tail.answered) tail.ids.push(...extra.splice(0,8-tail.ids.length));
-  for(let i=0;i<extra.length;i+=8)plan.rounds.push({ids:extra.slice(i,i+8),retry:false});
- }
- const blocks=plan?pathRounds(plan):[],open=blocks.find(b=>!b.done);
- for(const [label,correct] of [['Planaufgabe richtig',true],['Planaufgabe mit Hilfe',false]]){
-  action(label,()=>{answer(catalog.get(open.ids[open.answered]),correct);recordPlanAnswer(plan,correct)}).disabled=!open;
- }
- action('Simulation zurücksetzen',()=>{sandbox=freshLab()});
- el('p',sim.memory.size+' Karten · '+due.length+' fällig · '+(plan?blocks.length+' geplante Runden':'kein Tagesplan')+' · erster Abschnitt '+(phaseComplete(first,sim.progress)?'abgeschlossen':'offen'),panel);
- if(plan)table(panel,['Runde','Aufgaben','Bearbeitet'],blocks.map((b,i)=>[i+1,b.ids.join(', '),b.answered+'/'+b.ids.length]));
- if(sim.log.length)table(panel,['Simulationszeit','Karte','Bewertung','Termin vorher','Termin danach'],sim.log);
+ action('Simulation zurücksetzen',()=>{sandbox=freshLab()},extra);
+ if(sim.log.length)table(panel,['Zeit','Karte','Bewertung','Termin vorher','Termin danach'],sim.log);
+ if(ids.length){const rounds=details(panel,'Runden · '+plan.rounds.length);table(rounds,['Runde','Aufgaben','Bearbeitet'],pathRounds(plan).map((b,i)=>[i+1,b.ids.join(', '),b.answered+'/'+b.ids.length]))}
 }
 const nav=document.querySelector('nav');
 const accountBar=el('div',null,nav);accountBar.className='accountBar';
