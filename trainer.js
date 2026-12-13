@@ -3,7 +3,7 @@ import { mountActivity } from './activity-controls.js?v=wortpaare';
 import { activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=aufgabenmix';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=aufgabenmix';
-import { buildCourse, calculateScore, refreshDailyPlan, recordPlanAnswer, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=tagesnachschub';
+import { buildCourse, calculateScore, refreshDailyPlan, recordPlanAnswer, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=fsrs-only';
 
 const $ = (id) => document.getElementById(id);
 const login = $('login');
@@ -44,7 +44,6 @@ function schedulePlanCheck() {
   if (!todayPath || document.hidden) return;
   const now = Date.now();
   const next = [...memory.values()].map(row => Date.parse(row.card.due))
-    .concat([...reviewCards].filter(([id]) => !memory.has(id)).map(([,row]) => Date.parse(row.due_at)))
     .filter(time => time > now);
   dueTimer = setTimeout(checkPlan, Math.min(60000,...next.map(time => time-now+80)));
 }
@@ -83,7 +82,6 @@ let replay;
 let current;
 let reviewCards = new Map();
 let round;
-let firstWrong;
 let usedHelp = false;
 let newMaterial = false;
 let finished = false;
@@ -187,7 +185,7 @@ function selectedRound(id) {
   if (index >= 0 && (id === dailyId(index) || id === 'daily')) {
     const part = pathRounds(todayPath)[index];
     return { kind: 'review', title: `Tagesrunde ${index + 1}`, day: todayPath.day,
-      offset: part.offset, answered: part.answered, retryRound: part.retry,
+      offset: part.offset, answered: part.answered,
       items: part.ids.map(id => exercisesById.get(id)) };
   }
   const repeat = /^repeat-(\d{4}-\d{2}-\d{2})-([1-9]\d*)$/.exec(id);
@@ -216,7 +214,7 @@ function confirmStart(id) {
   const daily = action.kind === 'review';
   $('launch-title').textContent = action.title ?? action.lesson.title;
   $('launch-detail').textContent = daily
-    ? `${action.answered} von ${action.items.length} bearbeitet${action.retryRound ? ' · Zweiter Versuch' : ''}`
+    ? `${action.answered} von ${action.items.length} bearbeitet`
     : action.kind === 'review-replay' ? `${action.items.length} Aufgaben`
     : `${action.phase.label} · ${action.items.length} Aufgaben`;
   const link = $('launch-link');
@@ -490,7 +488,6 @@ function drawExercise(focus = false) {
   stopSpeaking();
   const item = round.queue[round.index];
   current = item.exercise;
-  firstWrong = undefined;
   usedHelp = false;
   finished = false;
   answer.value = '';
@@ -528,7 +525,7 @@ function drawExercise(focus = false) {
   $('exercise').dataset.mode = isListening ? 'listen' : isDialogue ? 'dialogue' : 'translate';
   $('translation-direction').hidden = current.mode === 'speak' || tiles || isListening || isDialogue;
   $('translation-direction').textContent = current.target === 'lb' ? 'Deutsch → Libanesisch' : 'Libanesisch → Deutsch';
-  $('position').textContent = item.retry ? 'Noch einmal' : `${round.index + 1} / ${round.items.length}`;
+  $('position').textContent = `${round.index + 1} / ${round.items.length}`;
   $('lesson-progress').max = round.items.length;
   $('lesson-progress').value = round.results.size;
   $('prompt').textContent = current.prompt ?? (current.mode === 'speak' ? `Sag „${current.pair.lb.replace(/[!?.]+$/, '')}“.` : isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb']);
@@ -607,7 +604,7 @@ function endRound() {
   const list = $('summary-results');
   list.replaceChildren();
   for (const result of results) {
-    const { exercise, status, submitted, recalled } = result;
+    const { exercise, status, submitted } = result;
     const row = document.createElement('li');
     const prompt = document.createElement('strong');
     const mark = document.createElement('span');
@@ -619,11 +616,7 @@ function endRound() {
     mark.textContent = { correct: 'Richtig · +10 Punkte', incorrect: 'Erste Antwort falsch', supported: 'Mit Lösungshilfe' }[status];
     if (result.resumed && status !== 'correct') mark.textContent = 'Noch nicht selbstständig gelöst';
     const response = !isSpoken(exercise) && submitted && status !== 'correct' ? `Deine Antwort: ${submitted} · ` : '';
-    const retry = status !== 'correct' && recalled ? ' · Bei der Wiederholung richtig' : '';
-    detail.textContent = `${response}Musterlösung: ${solution(exercise)}${retry}`;
-    if (round.action.kind === 'review' && status !== 'correct') {
-      detail.textContent += round.action.retryRound ? ' · Wird an einem späteren Tag wiederholt.' : ' · Zweiter Versuch folgt im Tagespfad.';
-    }
+    detail.textContent = `${response}Musterlösung: ${solution(exercise)}`;
     row.append(prompt, mark, detail);
     list.append(row);
   }
@@ -680,19 +673,9 @@ async function submitAnswer(reveal, transcript) {
   const exercise = current;
   stopSpeaking();
   const correct = !reveal && (spoken ? matchesSpeech(exercise, submitted) : interaction?.correct ?? isCorrect(exercise, submitted));
-  if (!reveal && !correct && round.action.kind !== 'review') {
-    firstWrong ??= submitted;
-    feedback.removeAttribute('data-result');
-    requestAnimationFrame(() => { if (current === exercise && !finished) feedback.dataset.result = 'wrong'; });
-    feedback.textContent = spoken ? 'Der Browser hat ein anderes Wort erkannt. Sprich noch einmal.' : 'Versuch es noch einmal.';
-    tone('wrong');
-    (spoken ? $('speak') : isInteractive(current) ? $('activity-controls').querySelector('button') : answer)?.focus();
-    return;
-  }
-  
-  const firstCorrect = correct && firstWrong === undefined && !usedHelp;
+  const firstCorrect = correct && !usedHelp;
   const outcome = firstCorrect ? 'solved' : 'revealed';
-  const helped = usedHelp || (reveal && firstWrong === undefined);
+  const helped = usedHelp || reveal;
   const account = userId;
   const version = sessionVersion;
   pending = true;
@@ -725,8 +708,8 @@ async function submitAnswer(reveal, transcript) {
     }
     memory.set(key, { card, revision: (previous?.revision ?? 0) + 1 });
     if (daily) recordPlanAnswer(todayPath, firstCorrect);
-    recordAnswer(round, round.queue[round.index].retry ? correct && !usedHelp : firstCorrect,
-      helped, firstWrong ?? (reveal ? '' : submitted));
+    schedulePlanCheck();
+    recordAnswer(round, firstCorrect, helped, reveal ? '' : submitted);
     addProgress(exercise.id, outcome);
     drawProgress();
     drawReferences();
@@ -737,10 +720,10 @@ async function submitAnswer(reveal, transcript) {
     feedback.dataset.result = firstCorrect ? 'correct' : 'solution';
     feedback.textContent = firstCorrect && normalize(submitted) === normalize(solution(exercise))
       ? 'Richtig!' : correct
-      ? `${firstCorrect && !round.queue[round.index].retry ? 'Richtig! +10 Punkte.' : usedHelp ? 'Mit Hilfe · als nicht gewusst gewertet.' : 'Richtig!'} Musterlösung: ${solution(exercise)}`
+      ? `${firstCorrect ? 'Richtig! +10 Punkte.' : usedHelp ? 'Mit Hilfe · als nicht gewusst gewertet.' : 'Richtig!'} Musterlösung: ${solution(exercise)}`
       : `${reveal ? 'Mit Hilfe' : 'Noch nicht gewusst'}. Musterlösung: ${solution(exercise)}`;
     $('lesson-progress').value = round.results.size;
-    if (firstCorrect && !round.queue[round.index].retry) animate($('round-points'), 'pop');
+    if (firstCorrect) animate($('round-points'), 'pop');
     const last = round.index + 1 === round.queue.length;
     showNextButton(last ? 'Auswertung anzeigen' : 'Weiter', 'next');
     if (!$('practice').hidden) {
