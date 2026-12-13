@@ -11,7 +11,8 @@ const active=C.allExercises.filter(e=>e.mode!=='listen');
 const bySkill=new Map();
 for(const e of active){const id=skillId(e);if(!bySkill.has(id))bySkill.set(id,[]);bySkill.get(id).push(e)}
 const view=document.querySelector('#view'),status=document.querySelector('#status');
-const tabs=['Scheduler-Debugger','Kursinspektor','Testlabor','Vokabeln','Grammatik'];
+const tabs=['Tagesplan','Kurs','Testlabor','Vokabeln','Grammatik','Karten'];
+let metric='Lernzustand',scope='Lernpfad',search='',answerCount='',picked=null,planDay='';
 const day=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date(d));
 const fmt=d=>d?new Date(d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}):'–';
 const num=n=>Number.isFinite(n)?n.toFixed(2):'–';
@@ -39,7 +40,7 @@ function lessonView(){
     const prompt=e.prompt??e.scene?.cue??(e.mode==='speak'?'Sag „'+e.pair.lb+'“.':e.pair[e.target==='lb'?'de':'lb']);
     const answers=e.arabicTargets??(e.solution?[e.solution]:[e.pair[e.target],...(e.pair[e.target+'Alt']??[])]);
     table(item,['Feld','Wert'],[
-     ['Aufgaben-ID',e.id],['Karten-ID',skillId(e)],['Aufgabenstellung',prompt],['Ziel / Varianten',answers.join(' · ')],
+     ['ID',e.id],['Aufgabenstellung',prompt],['Ziel / Varianten',answers.join(' · ')],
      ['Audio / Clip-IDs',(e.turns??(e.scene?[e.scene.clip,e.pair.clip??e.pair.id]:e.mode==='match'?[]:[e.pair.clip??e.pair.id])).join(' → ')||'–'],
      ['Vokabeln',vocab(e)],['Grammatik',(e.pair.rules??[]).map(k=>C.rules[k].title).join(' · ')||'–'],
      ...(e.choices?[['Auswahl',e.choices.join(' · ')]]:[]),...(e.tokens?[['Bausteine',e.tokens.join(' · ')]]:[])
@@ -49,9 +50,8 @@ function lessonView(){
  }
 }
 function refs(grammar){const b=box(grammar?'Grammatikregeln':'Vokabelverzeichnis');for(const [id,value] of Object.entries(grammar?C.rules:C.words)){const entries=active.filter(e=>(grammar?e.pair.rules??[]:e.pair.words).includes(id));const used=data&&entries.some(e=>grammar?data.progress.get(e.id)==='solved':data.progress.has(e.id));const d=details(b,(grammar?value.title:value.join(' · '))+(data?(used?' · geübt':' · offen'):''));if(grammar){el('p',value.text,d);el('p',value.example,d)}table(d,['Station','Aufgabentyp','Inhalt'],entries.map(e=>[C.lessons.find(l=>l.id===e.pair.lesson)?.title,type(e),e.prompt??e.pair.lb]))}}
-function mechanics(){const b=box('So entsteht eine Tagesrunde');const ol=el('ol',null,b);for(const s of ['Jede Aufgabe hat eine eigene Karte mit derselben ID. Wiederholungen dieser Aufgabe aktualisieren genau diese Karte.','Direkt richtig ohne Hilfe → Good. Fehler im ersten Versuch oder Hilfe → Again. Der Trainer nutzt ts-fsrs 5.2.3 mit 90 % Ziel-Behalten und ohne Zufallsstreuung.','FSRS berechnet aus dem letzten Lernstand, der verstrichenen Zeit und der Bewertung den nächsten Termin. Stabilität beschreibt die Haltbarkeit der Erinnerung, Schwierigkeit die geschätzte Lernschwierigkeit.','Beim Öffnen und während der Nutzung nimmt der Trainer fällige Aufgaben in den heutigen Plan auf. Jede Aufgabe wird anhand ihres eigenen Termins ausgewählt. Für ältere Lernstände wird ein vorhandener früherer Termin verwendet.','Der gespeicherte Plan enthält Runden mit höchstens acht Aufgaben. Fehler aus den ersten Runden bilden einen zweiten Durchgang. Im Tagesverlauf fällig werdende Karten kommen in zusätzliche Runden. Bereits offene Karten werden übersprungen.'])el('li',s,ol)}
 function schedule(){
- if(!data){mechanics();return}
+ if(!data)return
  const {memory,progress,plans,legacy}=data, now=Date.now();
  const due=dailyItems(active,progress,legacy,memory,now);
  const today=plans.find(p=>p.day===day(now));
@@ -67,12 +67,12 @@ function schedule(){
   }
  }
  const diff=due.filter(e=>!positions.get(skillId(e))?.some(slot=>slot.open));
- const b=box('FSRS und Tagesplan'),stats=el('div',null,b);stats.className='stats';
- for(const [v,k] of [[due.length,'jetzt fällige Karten'],[remaining,'offene Planaufgaben'],[diff.length,'fällig ohne offene Planposition']]){const n=el('div',null,stats);el('strong',v,n);el('span',k,n)}
- const why=details(b,'Fälligkeit ohne offene Planposition untersuchen');why.open=true;
- el('p',today?'Vergleich mit dem gespeicherten Plan vom '+today.day+'.':'Für heute wurde noch kein Plan gespeichert.',why);
- el('small','Der bisherige Plan speichert Aufgaben und Ergebnisse. Frühere Fälligkeitswerte lassen sich daraus allein nicht rekonstruieren.',why);
- if(!diff.length)el('p','Keine Abweichungen.',why);
+ if(tab===tabs[0]){
+ const b=box('Heute'),stats=el('div',null,b);stats.className='stats';
+ const done=today?.answers.length??0;
+ for(const [v,k] of [[done,'Bearbeitet'],[remaining,'Offen im Plan'],[due.length,'Jetzt fällig']]){const n=el('div',null,stats);el('strong',v,n);el('span',k,n)}
+ const bar=el('progress',null,b);bar.max=done+remaining||1;bar.value=done;bar.setAttribute('aria-label','Bearbeitete Aufgaben');
+ if(diff.length){const why=details(b,diff.length+' fällig, noch nicht eingeplant');why.className='warning';
  for(const e of diff){
   const key=skillId(e), row=details(why,key+' · '+name(e.id)),card=memory.get(key)?.card;
   table(row,['Gespeicherter Plan','Letzte Bewertung am','FSRS-Termin','Planungsstatus'],[[
@@ -80,12 +80,25 @@ function schedule(){
    positions.has(key)?'Bereits bearbeitet und aktuell fällig':today?'Im heutigen Plan nicht enthalten':'Kein Tagesplan'
   ]]);
  }
+ }
+ const candidates=details(b,'Fällige Aufgaben · '+due.length);if(due.length)table(candidates,['Aufgabe','Karte'],due.map(e=>[name(e.id),skillId(e)]),due.map(e=>e.id));else el('p','Keine Aufgabe fällig.',candidates);
+ const p=box('Runden'); if(!plans.length)el('p','Noch kein Tagesplan gespeichert.',p);
+ const select=el('select',null,p);select.setAttribute('aria-label','Tag auswählen');for(const plan of plans)el('option',plan.day,select).value=plan.day;
+ const rounds=el('div',null,p);function drawPlan(){rounds.replaceChildren();const plan=plans.find(x=>x.day===select.value);if(!plan)return;const blocks=pathRounds(plan);if(!blocks.length)el('p','Keine Runden an diesem Tag.',rounds);blocks.forEach((part,i)=>{const d=details(rounds,'Runde '+(i+1)+(part.retry?' · zweiter Versuch':'')+' · '+part.answered+'/'+part.ids.length);table(d,['Aufgabe','Ergebnis'],part.ids.map((id,j)=>[name(id),['Fehler / Hilfe','Richtig'][Number(plan.answers[part.offset+j])]??'Offen']),part.ids)})} if(plans.some(x=>x.day===planDay))select.value=planDay;select.onchange=()=>{planDay=select.value;drawPlan()};drawPlan();
+
+ return;
+ }
  const entries = [...new Set([...active.map(e => e.id), ...memory.keys(), ...data.counts.keys()])].map(id => ({
   id, correct: data.correctCounts.get(id) ?? 0, card: memory.get(id)?.card, count: data.counts.get(id) ?? 0
  }));
  const charts = box('Kartenstatistik');
+ function picker(values,current,title,change){const field=el('select',null,charts);field.setAttribute('aria-label',title);for(const v of values)el('option',v,field);field.value=current;field.onchange=()=>{picked=null;answerCount='';search='';change(field.value);render()}}
+ picker(['Lernpfad','Archiv','Alle Karten'],scope,'Kartenbestand',v=>scope=v);
+ picker(['Lernzustand','Antwortbilanz','Antwortanzahl','FSRS-Termine'],metric,'Diagramm',v=>metric=v);
+ const pool=entries.filter(x=>scope==='Alle Karten'||pathIds.has(x.id)===(scope==='Lernpfad'));
+ if(!pool.length)el('p','Keine Karten vorhanden.',charts);
  function chart(title, groups, exact = false) {
-  el('h3', title, charts);
+  
   const bars = el('div', null, charts);
   bars.className = 'bars';
   const max = Math.max(1, ...groups.map(g => g.items.length));
@@ -114,9 +127,8 @@ function schedule(){
   }
   return [...groups].sort(([a],[b]) => compare(a,b)).map(([label,items]) => ({label,items}));
  }
- el('h3','Antwortstufen im aktuellen Lernpfad',charts);
- el('p','Jedes Feld zählt Aufgaben mit derselben Antwortbilanz. Eine Antwort mit Hilfe zählt als Fehler. Tippe auf eine Zahl, um die Karten und ihre FSRS-Termine zu sehen.',charts);
- const pathEntries = entries.filter(entry => pathIds.has(entry.id));
+ if(metric==='Antwortbilanz' && pool.length){
+ const pathEntries=pool;
  const columns = [...new Set(pathEntries.map(entry => entry.correct))].sort((a,b) => a-b);
  const levels = group(pathEntries, entry => entry.count-entry.correct, (a,b) => a-b);
  const wrap = el('div',null,charts);
@@ -149,37 +161,35 @@ function schedule(){
    };
   }
  }
- el('small','FSRS berücksichtigt zusätzlich Zeitpunkt und Reihenfolge der Antworten. Karten derselben Antwortstufe können deshalb unterschiedliche Termine haben.',charts);
- const byCount = group(entries, x => x.count, (a,b) => a-b);
- chart('Bewertete Antworten je Aufgabe', byCount.map(g => ({...g,label:g.label+'×'})), true);
- const byState = group(entries, x => x.card ? stages[x.card.state] : 'Ohne FSRS-Stand', (a,b) => a.localeCompare(b,'de'));
- chart('Karten nach Lernzustand', byState);
- const dates = group(entries.filter(x => x.card?.due), x => Date.parse(x.card.due)<=now ? 'Fällig' : day(x.card.due),
-  (a,b) => a===b ? 0 : a==='Fällig' ? -1 : b==='Fällig' ? 1 : a.localeCompare(b));
- if (dates.length) chart('Gespeicherte Wiederholungstermine · Berlin', dates);
- const candidates=details(b,'Jetzt fällige Aufgaben ('+due.length+')');table(candidates,['Aufgabe','Karte'],due.map(e=>[name(e.id),skillId(e)]));
- const p=box('Gespeicherte Tagespläne'); if(!plans.length)el('p','Noch kein Tagesplan gespeichert.',p);
- const select=el('select',null,p);select.setAttribute('aria-label','Tag auswählen');for(const plan of plans)el('option',plan.day,select).value=plan.day;
- const rounds=el('div',null,p);function drawPlan(){rounds.replaceChildren();const plan=plans.find(x=>x.day===select.value);if(!plan)return;const blocks=pathRounds(plan);if(!blocks.length)el('p','Beim Anlegen dieses Plans war keine Aufgabe fällig.',rounds);blocks.forEach((part,i)=>{const d=details(rounds,'Runde '+(i+1)+(part.retry?' · zweiter Versuch':'')+' · '+part.answered+'/'+part.ids.length);table(d,['Aufgabe','Ergebnis'],part.ids.map((id,j)=>[name(id),['Fehler / Hilfe','Richtig'][Number(plan.answers[part.offset+j])]??'Offen']),part.ids)})} select.onchange=drawPlan;drawPlan();
+ }else if(metric==='Antwortanzahl'){
+ chart(metric,group(pool,x=>x.count,(a,b)=>a-b).map(g=>({...g,label:g.label+'×'})),true);
+ }else if(metric==='Lernzustand')chart(metric,group(pool,x=>x.card?stages[x.card.state]:'Ohne FSRS-Stand',(a,b)=>a.localeCompare(b,'de')));
+ else if(metric==='FSRS-Termine'){
+ const dates=group(pool.filter(x=>x.card?.due),x=>Date.parse(x.card.due)<=now?'Fällig':day(x.card.due),(a,b)=>a===b?0:a==='Fällig'?-1:b==='Fällig'?1:a.localeCompare(b));
+ if(dates.length)chart(metric,dates);else if(pool.length)el('p','Keine FSRS-Termine gespeichert.',charts);
+ el('small','Berlin · Nur gespeicherte FSRS-Termine',charts);
+ }
  const cards = box('Karten im Detail');
  const heading = cards.querySelector('h2');
  heading.tabIndex = -1;
- const label = el('label','Anzahl der Antworten (genau) ',cards);
+ const query=el('input',null,cards);query.type='search';query.placeholder='Aufgabe oder ID suchen';query.setAttribute('aria-label',query.placeholder);query.value=search;query.oninput=drawCards;
+ const label=el('label','Antworten exakt ',cards);
  const filter = el('input',null,label);
  filter.type = 'number'; filter.min = '0'; filter.step = '1'; filter.placeholder = 'Alle';
- el('p','Gezählt werden gespeicherte Bewertungen pro Aufgaben-ID, einschließlich Fehlern und Antworten mit Hilfe.',cards);
- el('small','Rot markierte Aufgaben gehören zum früheren Kurs.',cards).className = 'archive-legend';
+ filter.value=answerCount;
+ if(scope!=='Lernpfad')el('small','Rot markierte Aufgaben gehören zum früheren Kurs.',cards).className = 'archive-legend';
  const reset = el('button','Filter zurücksetzen',cards);
  const result = el('p',null,cards);
  result.setAttribute('role','status');
  const list = el('div',null,cards);
- let selected = null;
+ let selected = picked;
  function drawCards() {
   list.replaceChildren();
   const valid = filter.validity.valid;
-  const matches = (selected?.items ?? entries).filter(x => valid && (filter.value === '' || x.count === filter.valueAsNumber));
+  search=query.value;answerCount=filter.value;picked=selected;
+  const matches = (selected?.items ?? pool).filter(x => valid && (name(x.id)+' '+x.id).toLowerCase().includes(search.trim().toLowerCase()) && (filter.value === '' || x.count === filter.valueAsNumber));
   result.textContent = valid ? (selected ? selected.label+' · ' : '') + matches.length+' Karten' : 'Bitte eine ganze Zahl ab 0 eingeben.';
-  reset.hidden = !selected && !filter.value && valid;
+  reset.hidden = !search && !selected && !filter.value && valid;
   for (const {id,card:c,count} of matches) {
    const d = details(list,name(id)+' · '+count+'×');
    markArchived(d,id);
@@ -199,9 +209,9 @@ function schedule(){
   }
  }
  filter.oninput = drawCards;
- reset.onclick = () => { selected = null; filter.value = ''; drawCards(); filter.focus(); };
+ reset.onclick = () => { selected = null; query.value=''; filter.value = ''; drawCards(); filter.focus(); };
  drawCards();
- mechanics();
+
 }
 let sandbox;
 function freshLab(){
@@ -256,8 +266,15 @@ function labView(){
  if(plan)table(panel,['Runde','Aufgaben','Bearbeitet'],blocks.map((b,i)=>[i+1,b.ids.join(', '),b.answered+'/'+b.ids.length]));
  if(sim.log.length)table(panel,['Simulationszeit','Karte','Bewertung','Termin vorher','Termin danach'],sim.log);
 }
-function render(){view.replaceChildren();for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.textContent===tab));if(tab===tabs[0])schedule();else if(tab===tabs[1])lessonView();else if(tab===tabs[2])labView();else refs(tab===tabs[4])}
-for(const t of tabs){const b=el('button',t,document.querySelector('nav'));b.onclick=()=>{tab=t;render()}}
+function render(){view.replaceChildren();for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.textContent===tab));if(tab===tabs[0]||tab===tabs[5])schedule();else if(tab===tabs[1])lessonView();else if(tab===tabs[2])labView();else refs(tab===tabs[4])}
+for(const t of [tabs[0],tabs[5],tabs[1],tabs[3],tabs[4],tabs[2]]){const b=el('button',t,document.querySelector('nav'));b.onclick=()=>{tab=t;render()}}
+const style=el('style',null,document.head);
+style.textContent=`
+body{background:#f4f7f6;font-size:15px;color:#18342f;--line:#dce5e1;font-variant-numeric:tabular-nums}
+main,header{max-width:1000px;padding-block:16px}header{font-size:14px;color:#48645c}header a{text-decoration:none}h1{font-size:clamp(26px,4vw,36px);margin:0 0 22px}h2{font-size:20px;margin:0 0 14px}h3{font-size:16px}
+nav{gap:4px;border-bottom:1px solid var(--line);padding-bottom:10px}nav button{background:transparent;border:0;color:#435e56;font-weight:600;padding:10px 13px}nav button[aria-pressed=true]{background:#075e50}button:hover,summary:hover{background:#e8f4ef}#status{font-size:13px;color:#536961;margin:12px 0}.panel{margin:12px 0;padding:clamp(16px,3vw,26px)}.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:10px 0}.stats div,.stats div:last-child{border:0;min-width:0;padding:0;color:#506961;font-size:13px}.stats strong{font:650 30px/1.3 system-ui;color:#075e50}progress{width:100%;height:10px;accent-color:#087961;margin-bottom:12px}details{margin:0;padding:0;border-color:#e7eeeb}summary{font-size:14px;font-weight:560;padding:13px 4px;overflow-wrap:anywhere}summary::marker{color:#68887f}.warning{color:#a44919}select,input[type=search]{margin:0 10px 12px 0}input[type=search]{width:min(310px,100%)}.bucket{border-color:transparent;background:#f6faf8}.bucket:first-child i{background:var(--green)}.bucket span{color:#405e56;overflow-wrap:anywhere}.answer-levels{margin:auto}.answer-levels caption{font-size:13px;margin:6px 0}.scroll{margin-bottom:10px}.panel p{font-size:14px}h2:focus{outline:none}
+@media(max-width:600px){nav{display:grid;grid-template-columns:repeat(3,1fr)}nav button{padding:10px 2px;font-size:14px}main{padding-top:6px}.panel select{max-width:100%;font-size:16px}input{font-size:16px}.stats span{font-size:12px}.bucket{min-width:72px}header{padding-top:20px}}
+`;
 render();
 async function connect(){
  const [{createClient},{fsrs,Rating,createEmptyCard}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm'),import('https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs')]);
@@ -281,7 +298,7 @@ async function connect(){
   return {correctCounts,counts,last:new Map([...last].map(([id,row])=>[id,(row.correct?'Good':'Again')+' · '+fmt(row.practiced_at)]))};
  }
  let timer;
- async function load(uid,quiet=false){const seq=++version;clearTimeout(timer);if(!quiet){data=undefined;render();}if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}if(!quiet)status.textContent='Persönlichen Lernstand laden …';
+ async function load(uid,quiet=false){const seq=++version;clearTimeout(timer);if(!quiet){data=undefined;picked=null;answerCount=search=planDay='';render();}if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}if(!quiet)status.textContent='Persönlichen Lernstand laden …';
  try{const [history,results]=await Promise.all([loadAttempts(uid),Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers,rounds'],['language_review_cards','exercise_id,due_at']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}))]);if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
  const [mem,prog,paths,old]=results.map(r=>r.data);const progress=new Map();for(const r of prog)if(!progress.has(r.exercise_id)||r.outcome==='solved')progress.set(r.exercise_id,r.outcome);
  const todayPlan=await refreshDailyPlan(db,day(Date.now()),course,progress);
@@ -289,8 +306,8 @@ async function connect(){
  const plans=[todayPlan,...paths.filter(p=>p.day!==todayPlan.day)];
  const nextData={...history,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans,legacy:new Map(old.map(r=>[r.exercise_id,r]))};const changed=!quiet || !data || JSON.stringify([...nextData.memory])!==JSON.stringify([...data.memory]) || JSON.stringify(plans)!==JSON.stringify(data.plans) || JSON.stringify([...nextData.counts])!==JSON.stringify([...data.counts]);
  data=nextData;
- status.textContent='Dein Lernkonto · Stand '+fmt(Date.now())+' Uhr';
- if(changed)render();
+ status.textContent='Stand '+fmt(Date.now())+' Uhr';
+ if(changed){picked=null;render()}
  const now=Date.now();
  const future=mem.map(r=>Date.parse(r.card.due)).concat(old.filter(r=>!data.memory.has(r.exercise_id)).map(r=>Date.parse(r.due_at))).filter(t=>t>now);
  timer=setTimeout(()=>load(uid,true),Math.min(60000,...future.map(t=>t-now+80)))}catch{if(seq===version){status.textContent='Lernstand konnte nicht geladen werden. Bitte neu laden.'}}}
