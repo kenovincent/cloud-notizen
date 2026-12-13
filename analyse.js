@@ -416,7 +416,7 @@ function installStudio(client){
  function list(){header();let pk=parents[page];if(parent&&!doc[pk+'/'+parent])parent='';const bar=line(panel);
  if(pk)choose(bar,[['','Alle '+kinds[pk]],...rows(doc,pk).map(x=>[x.id,nameOf(x)])],parent,v=>{parent=v;list()},kinds[pk]);
  const q=el('input',null,bar);q.placeholder='Suchen …';q.type='search';q.setAttribute('aria-label','Inhalte durchsuchen');
- button(bar,'+ '+singular[page],()=>form({kind:page,id:crypto.randomUUID(),parent:pk?(parent||rows(doc,pk)[0]?.id||''):undefined,rank:rows(doc,page).reduce((n,x)=>Math.max(n,x.rank??0),0)+1,...(page==='task'?{mode:'read',pair:{words:[],rules:[]}}:{})}),'primary');
+ button(bar,'+ '+singular[page],()=>form({kind:page,id:(page==='phase'?'unit-':'item-')+crypto.randomUUID().replaceAll('-','').replace(/[0-9]/g,n=>'ghijklmnop'[Number(n)])+(page==='phase'?':lb':page==='task'?':de':''),parent:pk?(parent||rows(doc,pk)[0]?.id||''):undefined,rank:rows(doc,page).reduce((n,x)=>Math.max(n,x.rank??0),0)+1,...(page==='task'?{mode:'read',pair:{words:[],rules:[]}}:{})}),'primary');
  const listBox=el('div',null,panel);
  async function move(x,other){if(!other)return;const d=copy(doc),siblings=rows(d,page,x.parent);let i=siblings.findIndex(v=>v.id===x.id),j=siblings.findIndex(v=>v.id===other.id);[siblings[i],siblings[j]]=[siblings[j],siblings[i]];siblings.forEach((v,n)=>v.rank=n);await change(d)}
  function draw(){listBox.replaceChildren();const all=rows(doc,page,parent||undefined);for(const x of all){if(![nameOf(x),x.id,x.pair?.lb,x.pair?.de].join(' ').toLowerCase().includes(q.value.toLowerCase()))continue;
@@ -448,7 +448,7 @@ function installStudio(client){
  if(kind==='rule'){input(x,'text','Erklärung',true);input(x,'example','Beispiel');audioSequence(x,'audios',true)}
  if(kind==='task'){
  const p=x.pair;
- if(existing)el('h3',types[x.mode],fields);else choose(field('Aufgabentyp'),modes,x.mode,v=>{x.mode=v;delete x.prompt;delete x.scene;delete x.solution;form(x,true)},'Aufgabentyp');
+ if(existing)el('h3',types[x.mode],fields);else choose(field('Aufgabentyp'),modes,x.mode,v=>{x.mode=v;x.id=x.id.split(':')[0]+(['read','match','story'].includes(v)?':de':':lb');delete x.prompt;delete x.scene;delete x.solution;form(x,true)},'Aufgabentyp');
  input(p,'lb','Libanesisch');input(p,'de','Deutsch');input(p,'context','Hinweis (optional)');
  if(['speak','produce'].includes(x.mode))input(x,'arabicTargets','Arabische Spracherkennung · Varianten mit | trennen',true,true);
  if(x.mode==='read')input(p,'deAlt','Weitere deutsche Lösungen · mit | trennen',false,true);
@@ -476,7 +476,7 @@ function installStudio(client){
  button(bar,'Entwurf speichern',async()=>{
  if(rec?.state==='recording')throw Error('Aufnahme zuerst stoppen.');
  if(kind==='task'){
- const p=x.pair;p.id??=x.id;p.rules??=[];x.target=['read','match','story'].includes(x.mode)?'de':'lb';
+ const p=x.pair;p.id??=x.id.split(':')[0];p.rules??=[];x.target=['read','match','story'].includes(x.mode)?'de':'lb';
  if(x.mode==='match'){x.prompt||='Welche Wörter gehören zusammen?';x.members=p.words.map(w=>x.members?.find(m=>m.words[0]===w)??{lb:doc['word/'+w].lb,words:[w]});x.solution=x.members.map(m=>m.lb+' – '+doc['word/'+m.words[0]].de).join(' · ')}
  if(x.mode==='puzzle'){x.prompt=p.de;x.tokens=p.lb.toLowerCase().replace(/[.!?]/g,'').trim().split(/\s+/)}
  if(x.mode==='story'){x.choices??=[];x.solution=x.choices[0]}
@@ -490,7 +490,7 @@ function installStudio(client){
  const d=copy(doc);d[k]=x;
  if(kind==='word'&&existing)for(const task of rows(d,'task').filter(t=>t.mode==='match'&&t.pair.words.includes(x.id))){for(const m of task.members)if(m.words[0]===x.id&&x.lb!==existing.lb)m.lb=x.lb;task.solution=task.members.map(m=>m.lb+' – '+d['word/'+m.words[0]].de).join(' · ')}
  if(!['task','word'].includes(kind)&&!x.title)throw Error('Titel eingeben.');
- const issues=C.validate(d).filter(t=>!t.endsWith('Inhalt fehlt')&&!C.validate(doc).includes(t));if(issues.length)throw Error(issues.join(' · '));
+ const before=new Set(C.validate(doc));const issues=C.validate(d).filter(t=>!t.endsWith('Inhalt fehlt')&&!before.has(t));if(issues.length)throw Error(issues.join(' · '));
  await change(d,()=>{parent=x.parent??'';page=kind;list()})
  },'primary');button(bar,'Abbrechen',()=>{if(safe())list()});
  if(existing)button(bar,'Entfernen',async()=>{if(refs.length)throw Error('Zuerst die '+refs.length+' Verknüpfungen lösen oder verschieben.');if(!confirm('Aus dem Entwurf entfernen? Frühere Versionen bleiben erhalten.'))return;const d=copy(doc);delete d[k];await change(d)},'danger');
