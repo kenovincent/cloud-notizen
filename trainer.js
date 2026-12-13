@@ -1,8 +1,8 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
 import { mountActivity } from './activity-controls.js?v=wortpaare';
-import { activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=aufgabenmix';
+import { path as course,published,activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=cms1';
 import { projectUrl, publishableKey } from './trainer-config.js';
-import { createPronunciation } from './pronunciation.js?v=aufgabenmix';
+import { createPronunciation } from './pronunciation.js?v=cms1';
 import { buildCourse, calculateScore, refreshDailyPlan, recordPlanAnswer, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=fsrs-only';
 
 const $ = (id) => document.getElementById(id);
@@ -16,18 +16,9 @@ const isSpoken = e => e?.mode === 'produce' || e?.mode === 'speak';
 const isInteractive = e => ['match','puzzle','story'].includes(e?.mode);
 const solution = e => e.solution ?? e.pair[e.target];
 let interaction;
-const course = buildCourse(lessons, exercises, listeningExercises, dialogueExercises, speakingExercises, activities);
 const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
-const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; });
-const wordClips = { marhaba: 'hello', schukran: 'thanks', kifak: 'how-man', kifik: 'how-woman', mayy: 'water' };
-const ruleClips = {
-  address: [['Kifak', 'how-man'], ['Kifik', 'how-woman']],
-  possession: [['Esmi', 'esmi'], ['Esmak', 'esmak']],
-  copula: [['Ana men Almanya', 'from-germany']],
-  origin: [['Men wen enta', 'from-where']],
-  want: [['Baddi mayy', 'want-water']],
-  negation: [['Ma baddi schay', 'no-tea']],
-};
+const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; },id=>published['clip/'+id],()=>db);
+const ruleClips=Object.fromEntries(Object.entries(rules).map(([id,r])=>[id,(r.audios??[]).map(a=>[a.label,a.clip])]));
 
 const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: false });
 const berlinDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' });
@@ -101,18 +92,18 @@ function isSolved(exercise) {
 }
 
 function learnedVocabulary() {
-  return new Set(allExercises.filter(({ id }) => progress.has(id)).flatMap(({ pair }) => pair.words));
+  return new Set(allExercises.filter(e=>e.mode!=='listen'&&progress.has(e.id)).flatMap(({ pair }) => pair.words));
 }
 
 function playbackClip() {
   if (current.mode === 'story') return current.turns;
   if (current.mode === 'dialogue' && !finished) return current.scene.clip;
-  return current.pair.clip ?? current.pair.id;
+  return current.pair.clip;
 }
 
 function updateExerciseAudio(autoplay = false, delay = 0) {
   const hasLebanese = current && current.mode !== 'match' && (current.target === 'de' || current.mode === 'dialogue' || finished);
-  $('listen').hidden = !current || (!hasLebanese && !newMaterial && current.mode !== 'speak');
+  $('listen').hidden = !current || !playbackClip() || (!hasLebanese && !newMaterial && current.mode !== 'speak');
   $('new-words').hidden = !current || !newMaterial || finished;
   const audioLabel = current?.mode === 'dialogue' && finished ? 'Antwort anhören' : 'Anhören';
   $('listen').title = audioLabel;
@@ -343,8 +334,8 @@ function drawPath(nextUnit, running) {
     let list;
     for (const unit of lesson.phases) {
       if (dailySections(unit.marker)) list = undefined;
-      list ??= section(lesson.title, ['#166c61', '#74519a', '#a44c34', '#336d9e', '#896519'][course.indexOf(lesson)],
-        ({ greetings: 'chat', 'intro-words': 'cards', intro: 'pin', 'cafe-words': 'cards', cafe: 'cup' })[lesson.id]);
+      list ??= section(lesson.title, ['#166c61', '#74519a', '#a44c34', '#336d9e', '#896519'][course.indexOf(lesson)%5],
+        ({ greetings: 'chat', 'intro-words': 'cards', intro: 'pin', 'cafe-words': 'cards', cafe: 'cup' })[lesson.id]??'cards');
       const done = phaseComplete(unit, progress);
       const next = unit === nextUnit && active < 0;
       point(list, `${lesson.title}, ${unit.label}, ${done ? 'Wiederholen' : next ? 'Starten' : 'Gesperrt'}`,
@@ -392,7 +383,7 @@ function drawReferences() {
       entry.textContent = `${label} · ${level}`;
       skills.append(entry);
     }
-    definition.append(listenButton(lb.split(' / ')[0], wordClips[key] ?? key));
+    const clip=published['word/'+key]?.clip;if(clip)definition.append(listenButton(lb.split(' / ')[0],clip));
     definition.append(skills);
     item.append(term, definition);
     list.append(item);
