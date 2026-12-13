@@ -33,13 +33,14 @@ const effects = {
   complete: [523, 659, 784],
 };
 
-export function createPronunciation(showStatus) {
+export function createPronunciation(showStatus,lookup=()=>null,getDb=()=>null) {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   let context;
   let buffer;
   let source;
   let pending;
   let loading;
+  const cache=new Map();
 
   function stop() {
     pending = undefined;
@@ -54,16 +55,28 @@ export function createPronunciation(showStatus) {
     if (loading || !pending || context?.state !== 'running') return;
     loading = true;
     try {
-      if (!buffer) {
+      const request=pending;
+      const spec=request.queue[0];
+      let custom;
+      if(typeof spec==='string'){
+        custom=cache.get(spec);
+        if(!custom){
+          const {data,error}=await getDb().storage.from('course-audio').download(spec);
+          if(error)throw error;
+          custom=await context.decodeAudioData(await data.arrayBuffer());
+          if(cache.size>=30)cache.delete(cache.keys().next().value);
+          cache.set(spec,custom);
+        }
+      }else if (!buffer) {
         const response = await fetch(new URL('./pronunciation.mp3', import.meta.url));
         if (!response.ok) throw new Error('Audio unavailable');
         buffer = await context.decodeAudioData(await response.arrayBuffer());
       }
-      if (!pending || context.state !== 'running') return;
+      if (pending!==request || context.state !== 'running') return;
       const { queue, delay } = pending;
-      const [offset, duration] = queue[0];
+      const [offset, duration] = custom?[0,custom.duration]:spec;
       const clip = context.createBufferSource();
-      clip.buffer = buffer;
+      clip.buffer = custom??buffer;
       clip.connect(context.destination);
       clip.onended = () => {
         clip.disconnect();
@@ -84,7 +97,7 @@ export function createPronunciation(showStatus) {
         showStatus('Die Aussprache konnte nicht geladen werden. Tippe zum Wiederholen auf den Lautsprecher.');
       }
     } finally {
-      loading = false;
+      loading = false; if(pending&&context?.state==='running')startPending();
     }
   }
 
@@ -106,7 +119,7 @@ export function createPronunciation(showStatus) {
 
   function play(id, delay = 0) {
     stop();
-    const queue = (Array.isArray(id) ? id : [id]).map(key => cues[key]);
+    const queue = (Array.isArray(id) ? id : [id]).map(key=>{const x=lookup(key);return x?.file??cues[x?.builtin??key]});
     if (!queue.length || queue.some(cue => !cue)) return;
     pending = { queue, delay };
     if (!AudioContext) {
