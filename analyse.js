@@ -1,5 +1,5 @@
 import * as C from './course.js?v=aufgabenmix';
-import {refreshDailyPlan,recordPlanAnswer,buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=fsrs-only';
+import {recordPlanAnswer,buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=fsrs-only';
 import {projectUrl,publishableKey} from './trainer-config.js';
 
 const course=buildCourse(C.lessons,C.exercises,C.listeningExercises,C.dialogueExercises,C.speakingExercises,C.activities);
@@ -11,7 +11,7 @@ const active=C.allExercises.filter(e=>e.mode!=='listen');
 const bySkill=new Map();
 for(const e of active){const id=skillId(e);if(!bySkill.has(id))bySkill.set(id,[]);bySkill.get(id).push(e)}
 const view=document.querySelector('#view'),status=document.querySelector('#status');
-const tabs=['Tagesplan','Kurs','Testlabor','Vokabeln','Grammatik','Karten'];
+const tabs=['Tagesplan','Kurs','Testlabor','Vokabeln','Grammatik','Kartenstatistik'];
 let metric='Lernzustand',scope='Lernpfad',search='',answerCount='',picked=null,planDay='';
 const day=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date(d));
 const fmt=d=>d?new Date(d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Berlin'}):'–';
@@ -49,7 +49,7 @@ function lessonView(){
   }
  }
 }
-function refs(grammar){const b=box(grammar?'Grammatikregeln':'Vokabelverzeichnis');for(const [id,value] of Object.entries(grammar?C.rules:C.words)){const entries=active.filter(e=>(grammar?e.pair.rules??[]:e.pair.words).includes(id));const used=data&&entries.some(e=>grammar?data.progress.get(e.id)==='solved':data.progress.has(e.id));const d=details(b,(grammar?value.title:value.join(' · '))+(data?(used?' · geübt':' · offen'):''));if(grammar){el('p',value.text,d);el('p',value.example,d)}table(d,['Station','Aufgabentyp','Inhalt'],entries.map(e=>[C.lessons.find(l=>l.id===e.pair.lesson)?.title,type(e),e.prompt??e.pair.lb]))}}
+function refs(grammar){const b=box(grammar?'Grammatikregeln':'Vokabelverzeichnis');for(const [id,value] of Object.entries(grammar?C.rules:C.words)){const entries=active.filter(e=>(grammar?e.pair.rules??[]:e.pair.words).includes(id));const d=details(b,grammar?value.title:value.join(' · '));if(grammar){el('p',value.text,d);el('p',value.example,d)}table(d,['Station','Aufgabentyp','Inhalt'],entries.map(e=>[C.lessons.find(l=>l.id===e.pair.lesson)?.title,type(e),e.prompt??e.pair.lb]))}}
 function schedule(){
  if(!data)return
  const {memory,progress,plans}=data, now=Date.now();
@@ -215,14 +215,14 @@ function schedule(){
 }
 let sandbox;
 function freshLab(){
- return {time:Date.now(),progress:new Map(),memory:new Map(),plans:new Map(),log:[],selected:course[0].phases[0].items[0].id};
+ return {time:Date.now(),progress:new Map(data.progress),memory:structuredClone(data.memory),plans:new Map(structuredClone(data.plans).map(p=>[p.day,p])),log:[],selected:course[0].phases[0].items[0].id};
 }
 function labView(){
  sandbox??=freshLab();
- const sim=sandbox, panel=box('Testlabor · fiktives Lernkonto');
+ const sim=sandbox, panel=box('Testlabor · Simulation');
  if(!engine){el('p','FSRS wird geladen.',panel);return}
  const date=new Date(sim.time),key=day(date),plan=sim.plans.get(key);
- el('p','Simulationszeit '+fmt(date)+' Uhr. Alle Änderungen bleiben in diesem Tab.',panel);
+ el('p','Simulationszeit '+fmt(date)+' Uhr. Kopie des gewählten Kontos. Änderungen bleiben lokal.',panel);
  const select=el('select',null,panel);select.setAttribute('aria-label','Aufgabe simulieren');
  for(const e of active)el('option',name(e.id)+' · '+e.id,select).value=e.id;
  select.value=sim.selected;select.onchange=()=>{sim.selected=select.value};
@@ -247,7 +247,7 @@ function labView(){
  });
  if(sim.updateResult)el('p',sim.updateResult,panel);
  action('+3 Tage',()=>{sim.time+=3*86400000});
- const due=dailyItems(active,sim.progress,new Map(),sim.memory,sim.time);
+ const due=dailyItems(active.filter(e=>pathIds.has(e.id)),sim.progress,new Map(),sim.memory,sim.time);
  action('Tagesplan öffnen',()=>{sim.plans.set(key,{day:key,initial_tasks:due.map(e=>e.id),answers:[]})}).disabled=!!plan;
  if(plan){
   plan.rounds??=pathRounds(plan).map(({ids,retry})=>({ids,retry}));
@@ -266,51 +266,87 @@ function labView(){
  if(plan)table(panel,['Runde','Aufgaben','Bearbeitet'],blocks.map((b,i)=>[i+1,b.ids.join(', '),b.answered+'/'+b.ids.length]));
  if(sim.log.length)table(panel,['Simulationszeit','Karte','Bewertung','Termin vorher','Termin danach'],sim.log);
 }
-function render(){view.replaceChildren();for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.textContent===tab));if(tab===tabs[0]||tab===tabs[5])schedule();else if(tab===tabs[1])lessonView();else if(tab===tabs[2])labView();else refs(tab===tabs[4])}
-for(const t of [tabs[0],tabs[5],tabs[1],tabs[3],tabs[4],tabs[2]]){const b=el('button',t,document.querySelector('nav'));b.onclick=()=>{tab=t;render()}}
+const nav=document.querySelector('nav');
+const accountBar=el('div',null,nav);accountBar.className='accountBar';
+const accountLabel=el('label','Lernkonto',accountBar);accountLabel.htmlFor='account';
+const account=el('select',null,accountBar);account.id='account';account.disabled=true;
+const personal=el('div',null,nav);personal.className='personal';
+const shared=el('div',null,nav);shared.className='shared';
+el('span','Kursinhalte',shared);
+function render(){
+ view.replaceChildren();
+ const personalView=[tabs[0],tabs[5],tabs[2]].includes(tab);
+ status.hidden=!personalView;
+ for(const b of nav.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.textContent===tab));
+ if(personalView&&!data)return;
+ if(tab===tabs[0]||tab===tabs[5])schedule();else if(tab===tabs[1])lessonView();else if(tab===tabs[2])labView();else refs(tab===tabs[4]);
+}
+for(const [parent,items] of [[personal,[tabs[0],tabs[5],tabs[2]]],[shared,[tabs[1],tabs[3],tabs[4]]]){
+ for(const t of items){const b=el('button',t,parent);b.onclick=()=>{tab=t;render()}}
+}
 const style=el('style',null,document.head);
 style.textContent=`
 body{background:#f4f7f6;font-size:15px;color:#18342f;--line:#dce5e1;font-variant-numeric:tabular-nums}
 main,header{max-width:1000px;padding-block:16px}header{font-size:14px;color:#48645c}header a{text-decoration:none}h1{font-size:clamp(26px,4vw,36px);margin:0 0 22px}h2{font-size:20px;margin:0 0 14px}h3{font-size:16px}
 nav{gap:4px;border-bottom:1px solid var(--line);padding-bottom:10px}nav button{background:transparent;border:0;color:#435e56;font-weight:600;padding:10px 13px}nav button[aria-pressed=true]{background:#075e50}button:hover,summary:hover{background:#e8f4ef}#status{font-size:13px;color:#536961;margin:12px 0}.panel{margin:12px 0;padding:clamp(16px,3vw,26px)}.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:10px 0}.stats div,.stats div:last-child{border:0;min-width:0;padding:0;color:#506961;font-size:13px}.stats strong{font:650 30px/1.3 system-ui;color:#075e50}progress{width:100%;height:10px;accent-color:#087961;margin-bottom:12px}details{margin:0;padding:0;border-color:#e7eeeb}summary{font-size:14px;font-weight:560;padding:13px 4px;overflow-wrap:anywhere}summary::marker{color:#68887f}.warning{color:#a44919}select,input[type=search]{margin:0 10px 12px 0}input[type=search]{width:min(310px,100%)}.bucket{border-color:transparent;background:#f6faf8}.bucket:first-child i{background:var(--green)}.bucket span{color:#405e56;overflow-wrap:anywhere}.answer-levels{margin:auto}.answer-levels caption{font-size:13px;margin:6px 0}.scroll{margin-bottom:10px}.panel p{font-size:14px}h2:focus{outline:none}
 @media(max-width:600px){nav{display:grid;grid-template-columns:repeat(3,1fr)}nav button{padding:10px 2px;font-size:14px}main{padding-top:6px}.panel select{max-width:100%;font-size:16px}input{font-size:16px}.stats span{font-size:12px}.bucket{min-width:72px}header{padding-top:20px}}
+nav{display:grid;grid-template-columns:1fr auto;gap:0;border:0;padding:0;align-items:center}
+.accountBar,.personal,.shared{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.accountBar,.personal{background:white;border:1px solid var(--line);grid-column:1;padding:12px 16px;min-width:0}
+.accountBar{border-radius:14px 14px 0 0;border-bottom:0;padding-bottom:4px}.personal{border-radius:0 0 14px 14px;border-top:0}
+.accountBar label,.shared span{font-size:12px;letter-spacing:.07em;color:#526c64;font-weight:650;text-transform:uppercase}
+.accountBar select{margin:0;min-width:0;max-width:100%;font-weight:600;background:#eff7f3;border:0;color:#095944}
+.shared{grid-column:2;grid-row:1/3;padding-left:28px}.shared span{width:100%;padding:0 12px}.shared button[aria-pressed=true]{background:#354b65}
+@media(max-width:850px){nav{grid-template-columns:1fr}.shared{grid-column:1;grid-row:auto;padding:12px 0 4px;border-bottom:1px solid var(--line)}.shared span{width:auto;padding:0 6px}.personal,.accountBar{padding-inline:10px}.personal button,.shared button{flex:1;padding:10px 4px}.shared span{font-size:10px}}
+@media(max-width:450px){.shared span{width:100%}.accountBar select{flex:1}}
 `;
 render();
 async function connect(){
  const [{createClient},{fsrs,Rating,createEmptyCard}]=await Promise.all([import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm'),import('https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs')]);
  engine={scheduler:fsrs({request_retention:.9,enable_fuzz:false}),Rating,createEmptyCard};const db=createClient(projectUrl,publishableKey);
- async function loadAttempts(uid) {
-  const correctCounts = new Map(), counts = new Map(), last = new Map();
-  let cursor;
-  for (;;) {
-   let query = db.from('trainer_attempts').select('token,exercise,correct,practiced_at').eq('owner_id',uid).order('token').limit(500);
-   if (cursor) query = query.gt('token',cursor);
-   const {data:page,error} = await query;
-   if (error) throw error;
-   for (const row of page) {
-    if (row.correct) correctCounts.set(row.exercise,(correctCounts.get(row.exercise) ?? 0)+1);
-    counts.set(row.exercise,(counts.get(row.exercise) ?? 0)+1);
-    if (!last.has(row.exercise) || Date.parse(last.get(row.exercise).practiced_at)<Date.parse(row.practiced_at)) last.set(row.exercise,row);
-   }
-   if (page.length < 500) break;
-   cursor = page[page.length-1].token;
-  }
-  return {correctCounts,counts,last:new Map([...last].map(([id,row])=>[id,(row.correct?'Good':'Again')+' · '+fmt(row.practiced_at)]))};
+ let timer,viewer;
+ function clearAccount(){
+  clearTimeout(timer);version++;data=undefined;sandbox=undefined;picked=null;answerCount=search=planDay='';scope='Lernpfad';render();
  }
- let timer;
- async function load(uid,quiet=false){const seq=++version;clearTimeout(timer);if(!quiet){data=undefined;picked=null;answerCount=search=planDay='';render();}if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}if(!quiet)status.textContent='Persönlichen Lernstand laden …';
- try{const [history,results]=await Promise.all([loadAttempts(uid),Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers,rounds']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}))]);if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
- const [mem,prog,paths]=results.map(r=>r.data);const progress=new Map();for(const r of prog)if(!progress.has(r.exercise_id)||r.outcome==='solved')progress.set(r.exercise_id,r.outcome);
- const todayPlan=await refreshDailyPlan(db,day(Date.now()),course,progress);
- if(seq!==version)return;
- const plans=[todayPlan,...paths.filter(p=>p.day!==todayPlan.day)];
- const nextData={...history,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans};const changed=!quiet || !data || JSON.stringify([...nextData.memory])!==JSON.stringify([...data.memory]) || JSON.stringify(plans)!==JSON.stringify(data.plans) || JSON.stringify([...nextData.counts])!==JSON.stringify([...data.counts]);
- data=nextData;
- status.textContent='Stand '+fmt(Date.now())+' Uhr';
- if(changed){picked=null;render()}
- const now=Date.now();
- const future=mem.map(r=>Date.parse(r.card.due)).filter(t=>t>now);
- timer=setTimeout(()=>load(uid,true),Math.min(60000,...future.map(t=>t-now+80)))}catch{if(seq===version){status.textContent='Lernstand konnte nicht geladen werden. Bitte neu laden.'}}}
- db.auth.onAuthStateChange((event,session)=>{if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>load(session?.user.id),0)})
+ async function read(target){
+  const response=await db.rpc('trainer_console_read',{target});
+  if(response.error)throw response.error;
+  return response.data;
+ }
+ async function load(quiet=false){
+  clearTimeout(timer);
+  if(!quiet){clearAccount();status.textContent='Lernstand laden …'}
+  const seq=++version,uid=account.value;
+  try{
+   const snapshot=await read(uid);
+   if(seq!==version||uid!==account.value)return;
+   const progress=new Map(),counts=new Map(),correctCounts=new Map(),last=new Map();
+   for(const [id,value] of snapshot.progress)if(!progress.has(id)||value==='solved')progress.set(id,value);
+   for(const r of snapshot.stats){counts.set(r.exercise,r.total);correctCounts.set(r.exercise,r.good);last.set(r.exercise,(r.last_good?'Good':'Again')+' · '+fmt(r.latest))}
+   const memory=new Map(snapshot.memory.map(r=>[r.skill,r]));
+   const now=Date.now(),due=snapshot.memory.map(r=>Date.parse(r.card.due));
+   const signature=JSON.stringify([snapshot,day(now),due.filter(t=>t<=now).length]);
+   const changed=data?.signature!==signature;
+   data={progress,counts,correctCounts,last,memory,plans:snapshot.plans,signature};
+   status.textContent='Stand '+fmt(now)+' Uhr';
+   if(changed){picked=null;if(!quiet||tab===tabs[0]||tab===tabs[5])render()}
+   timer=setTimeout(()=>load(true),Math.min(60000,...due.filter(t=>t>now).map(t=>t-now+100)));
+  }catch(error){if(seq===version){clearAccount();status.textContent='Lernstand nicht verfügbar. Bitte neu laden.'}}
+ }
+ account.onchange=()=>{if(![tabs[0],tabs[2],tabs[5]].includes(tab))tab=tabs[0];load()};
+ async function start(uid){
+  if(uid&&viewer===uid&&account.options.length)return;
+  viewer=uid;clearAccount();account.replaceChildren();account.disabled=true;
+  if(!uid){status.textContent='Für Kontodaten im Trainer als Entwickler anmelden.';return}
+  const seq=version;
+  try{
+   const users=await read(null);if(seq!==version)return;
+   for(const u of users)el('option',u.label,account).value=u.id;
+   if(!users.length){status.textContent='Keine Lernkonten vorhanden.';return}
+   account.value=users.some(u=>u.id===uid)?uid:users[0].id;
+   account.disabled=false;await load();
+  }catch(error){if(seq===version)status.textContent=error.code==='42501'?'Kontodaten sind nur für das Entwicklerkonto sichtbar.':'Konten konnten nicht geladen werden.'}
+ }
+ db.auth.onAuthStateChange((event,session)=>{if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>start(session?.user.id),0)})
 }
-connect().catch(()=>{status.textContent='Persönliche Daten derzeit nicht erreichbar. Der Kurskatalog ist verfügbar.'});
+connect().catch(()=>{status.textContent='Lernkonten derzeit nicht erreichbar.'});
