@@ -1,5 +1,5 @@
 import * as C from './course.js?v=aufgabenmix';
-import {refreshDailyPlan,recordPlanAnswer,buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=tagesnachschub';
+import {refreshDailyPlan,recordPlanAnswer,buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=fsrs-only';
 import {projectUrl,publishableKey} from './trainer-config.js';
 
 const course=buildCourse(C.lessons,C.exercises,C.listeningExercises,C.dialogueExercises,C.speakingExercises,C.activities);
@@ -52,8 +52,8 @@ function lessonView(){
 function refs(grammar){const b=box(grammar?'Grammatikregeln':'Vokabelverzeichnis');for(const [id,value] of Object.entries(grammar?C.rules:C.words)){const entries=active.filter(e=>(grammar?e.pair.rules??[]:e.pair.words).includes(id));const used=data&&entries.some(e=>grammar?data.progress.get(e.id)==='solved':data.progress.has(e.id));const d=details(b,(grammar?value.title:value.join(' · '))+(data?(used?' · geübt':' · offen'):''));if(grammar){el('p',value.text,d);el('p',value.example,d)}table(d,['Station','Aufgabentyp','Inhalt'],entries.map(e=>[C.lessons.find(l=>l.id===e.pair.lesson)?.title,type(e),e.prompt??e.pair.lb]))}}
 function schedule(){
  if(!data)return
- const {memory,progress,plans,legacy}=data, now=Date.now();
- const due=dailyItems(active,progress,legacy,memory,now);
+ const {memory,progress,plans}=data, now=Date.now();
+ const due=dailyItems(active.filter(e=>pathIds.has(e.id)),progress,null,memory,now);
  const today=plans.find(p=>p.day===day(now));
  const positions=new Map();
  let remaining=0;
@@ -76,7 +76,7 @@ function schedule(){
  for(const e of diff){
   const key=skillId(e), row=details(why,key+' · '+name(e.id)),card=memory.get(key)?.card;
   table(row,['Gespeicherter Plan','Letzte Bewertung am','FSRS-Termin','Planungsstatus'],[[
-   positions.get(key)?.map(s=>s.label).join(' / ')??'Keine Position',fmt(card?.last_review),fmt(card?.due??legacy.get(e.id)?.due_at),
+   positions.get(key)?.map(s=>s.label).join(' / ')??'Keine Position',fmt(card?.last_review),fmt(card?.due),
    positions.has(key)?'Bereits bearbeitet und aktuell fällig':today?'Im heutigen Plan nicht enthalten':'Kein Tagesplan'
   ]]);
  }
@@ -299,17 +299,17 @@ async function connect(){
  }
  let timer;
  async function load(uid,quiet=false){const seq=++version;clearTimeout(timer);if(!quiet){data=undefined;picked=null;answerCount=search=planDay='';render();}if(!uid){status.textContent='Für persönliche Termine bitte im Trainer anmelden und diese Seite neu laden.';return}if(!quiet)status.textContent='Persönlichen Lernstand laden …';
- try{const [history,results]=await Promise.all([loadAttempts(uid),Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers,rounds'],['language_review_cards','exercise_id,due_at']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}))]);if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
- const [mem,prog,paths,old]=results.map(r=>r.data);const progress=new Map();for(const r of prog)if(!progress.has(r.exercise_id)||r.outcome==='solved')progress.set(r.exercise_id,r.outcome);
+ try{const [history,results]=await Promise.all([loadAttempts(uid),Promise.all([['trainer_memory','skill,card'],['language_progress','exercise_id,outcome'],['trainer_paths','day,initial_tasks,answers,rounds']].map(([t,cols])=>{const q=db.from(t).select(cols).eq('owner_id',uid);return t==='trainer_paths'?q.order('day',{ascending:false}).limit(730):q}))]);if(seq!==version)return;for(const r of results)if(r.error)throw r.error;
+ const [mem,prog,paths]=results.map(r=>r.data);const progress=new Map();for(const r of prog)if(!progress.has(r.exercise_id)||r.outcome==='solved')progress.set(r.exercise_id,r.outcome);
  const todayPlan=await refreshDailyPlan(db,day(Date.now()),course,progress);
  if(seq!==version)return;
  const plans=[todayPlan,...paths.filter(p=>p.day!==todayPlan.day)];
- const nextData={...history,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans,legacy:new Map(old.map(r=>[r.exercise_id,r]))};const changed=!quiet || !data || JSON.stringify([...nextData.memory])!==JSON.stringify([...data.memory]) || JSON.stringify(plans)!==JSON.stringify(data.plans) || JSON.stringify([...nextData.counts])!==JSON.stringify([...data.counts]);
+ const nextData={...history,memory:new Map(mem.map(r=>[r.skill,r])),progress,plans};const changed=!quiet || !data || JSON.stringify([...nextData.memory])!==JSON.stringify([...data.memory]) || JSON.stringify(plans)!==JSON.stringify(data.plans) || JSON.stringify([...nextData.counts])!==JSON.stringify([...data.counts]);
  data=nextData;
  status.textContent='Stand '+fmt(Date.now())+' Uhr';
  if(changed){picked=null;render()}
  const now=Date.now();
- const future=mem.map(r=>Date.parse(r.card.due)).concat(old.filter(r=>!data.memory.has(r.exercise_id)).map(r=>Date.parse(r.due_at))).filter(t=>t>now);
+ const future=mem.map(r=>Date.parse(r.card.due)).filter(t=>t>now);
  timer=setTimeout(()=>load(uid,true),Math.min(60000,...future.map(t=>t-now+80)))}catch{if(seq===version){status.textContent='Lernstand konnte nicht geladen werden. Bitte neu laden.'}}}
  db.auth.onAuthStateChange((event,session)=>{if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>load(session?.user.id),0)})
 }
