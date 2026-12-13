@@ -1,6 +1,6 @@
 import { fsrs, createEmptyCard, Rating } from 'https://cdn.jsdelivr.net/npm/ts-fsrs@5.2.3/dist/index.mjs';
-import { mountActivity } from './activity-controls.js?v=wortpaare';
-import { path as course,published,activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=cms1';
+import {spec, runnable, presentation} from './exercise-types.js?v=1';
+import { path as course,published,activities, speakingExercises, matchesSpeech, allExercises, dialogueExercises, exercises, isCorrect, lessons, listeningExercises, normalize, pairs, rules, words } from './course.js?v=registry1';
 import { projectUrl, publishableKey } from './trainer-config.js';
 import { createPronunciation } from './pronunciation.js?v=cms1';
 import { buildCourse, calculateScore, refreshDailyPlan, recordPlanAnswer, pathRounds, skillId, lessonComplete, makeRound, nextPathAction, phaseComplete, POINTS_PER_ANSWER, recordAnswer, wordSkill } from './practice.js?v=fsrs-only';
@@ -12,9 +12,9 @@ const answer = $('answer');
 const feedback = $('feedback');
 const tabs = [...document.querySelectorAll('[data-view]')];
 const titles = { practice: 'Dein Lernpfad', vocabulary: 'Vokabeln', grammar: 'Grammatik' };
-const isSpoken = e => e?.mode === 'produce' || e?.mode === 'speak';
-const isInteractive = e => ['match','puzzle','story'].includes(e?.mode);
-const solution = e => e.solution ?? e.pair[e.target];
+const isSpoken = e => spec(e)?.input === 'speech';
+const isInteractive = e => spec(e)?.input === 'tiles';
+const solution = e => spec(e).solution(e);
 let interaction;
 const vocabularyPairs = new Map(pairs.filter(({ words }) => words.length === 1).map((pair) => [pair.words[0], pair.id]));
 const pronunciation = createPronunciation((message) => { $('audio-status').textContent = message; },id=>published['clip/'+id],()=>db);
@@ -92,13 +92,13 @@ function isSolved(exercise) {
 }
 
 function learnedVocabulary() {
-  return new Set(allExercises.filter(e=>e.mode!=='listen'&&progress.has(e.id)).flatMap(({ pair }) => pair.words));
+return new Set(allExercises.filter(e=>runnable(e)&&progress.has(e.id)).flatMap(({ pair }) => pair.words));
 }
 
 function playbackClip() {
-  if (current.mode === 'story') return current.turns;
-  if (current.mode === 'dialogue' && !finished) return current.scene.clip;
-  return current.pair.clip;
+  return spec(current).audio(current, finished);
+
+
 }
 
 function updateExerciseAudio(autoplay = false, delay = 0) {
@@ -496,7 +496,7 @@ function drawExercise(focus = false) {
   interaction = undefined;
   if (tiles) {
     $('check').disabled = true;
-    mountActivity(controls, current, words, (text, correct) => {
+spec(current).mount(controls, current, words, (text, correct) => {
       interaction = { text, correct };
       $('check').disabled = !text;
     });
@@ -519,10 +519,10 @@ function drawExercise(focus = false) {
   $('position').textContent = `${round.index + 1} / ${round.items.length}`;
   $('lesson-progress').max = round.items.length;
   $('lesson-progress').value = round.results.size;
-  $('prompt').textContent = current.prompt ?? (current.mode === 'speak' ? `Sag „${current.pair.lb.replace(/[!?.]+$/, '')}“.` : isListening ? 'Übersetze ins Deutsche.' : current.scene?.cue ?? current.pair[current.target === 'lb' ? 'de' : 'lb']);
-  $('context').textContent = isListening || isDialogue ? '' : current.pair.context ?? '';
-  const instructions = { produce: 'Sag es auf Libanesisch.', puzzle: 'Tippe die Wörter in der richtigen Reihenfolge an.', match: 'Tippe je ein Wort pro Spalte an.', story: 'Hör zu und wähle die Antwort.' };
-  if (instructions[current.mode]) $('context').textContent = [instructions[current.mode], current.pair.context].filter(Boolean).join(' ');
+  const view = presentation(current);
+  $('prompt').textContent = view.prompt;
+  $('context').textContent = view.context;
+
   $('answer-label').textContent = isDialogue ? 'Deine Antwort auf Libanesisch' : 'Deine Übersetzung';
   $('show-transcript').hidden = speaking || tiles || !current.mode;
   $('exercise-transcript').hidden = true;
@@ -663,7 +663,7 @@ async function submitAnswer(reveal, transcript) {
   if (!current || finished || pending || (!reveal && !submitted)) return;
   const exercise = current;
   stopSpeaking();
-  const correct = !reveal && (spoken ? matchesSpeech(exercise, submitted) : interaction?.correct ?? isCorrect(exercise, submitted));
+  const correct = !reveal && spec(exercise).check(exercise,submitted,{matchesSpeech,isCorrect},interaction?.correct);
   const firstCorrect = correct && !usedHelp;
   const outcome = firstCorrect ? 'solved' : 'revealed';
   const helped = usedHelp || reveal;
