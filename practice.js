@@ -37,13 +37,13 @@ export const skillId = exercise => exercise.id;
 export function dailyItems(all, progress, legacy, memory, now = Date.now()) {
   return all.filter(exercise => progress.has(exercise.id)).map(exercise => {
     const row = memory.get(exercise.id);
-    const due = row ? Date.parse(row.card.due) : Date.parse(legacy.get(exercise.id)?.due_at) || 0;
+    const due = row ? Date.parse(row.card.due) : Infinity;
     return { exercise, due };
   }).filter(item => item.due <= now)
     .sort((a,b) => a.due-b.due)
     .map(item => item.exercise);
 }
-// Keep the initial rounds fixed. Only missed first attempts enter the retry rounds.
+// Reconstruct only recorded attempts for historical plans.
 export function pathRounds(path) {
   if (path.rounds) {
     let offset = 0;
@@ -55,7 +55,7 @@ export function pathRounds(path) {
     });
   }
   const initial = path.initial_tasks;
-  const retries = initial.filter((_, index) => path.answers[index] === false);
+  const retries = initial.filter((_, index) => path.answers[index] === false).slice(0, Math.max(0, path.answers.length - initial.length));
   const rounds = [];
   let offset = 0;
   for (const [tasks, retry] of [[initial, false], [retries, true]]) {
@@ -69,12 +69,12 @@ export function pathRounds(path) {
   return rounds;
 }
 
-function exerciseSolved(exercise, progress) {
-  return progress.get(exercise.id) === 'solved';
+function exerciseAttempted(exercise, progress) {
+  return progress.has(exercise.id);
 }
 
 export function phaseComplete(phase, progress) {
-  return phase.items.every(exercise => exerciseSolved(exercise, progress));
+  return phase.items.every(exercise => exerciseAttempted(exercise, progress));
 }
 
 export function lessonComplete(lesson, progress) {
@@ -90,7 +90,7 @@ export function nextPathAction(course, progress, replay) {
   if (nextIndex < 0) return { kind: 'done' };
   const lesson = course[nextIndex];
   const phase = lesson.phases.find(item => !phaseComplete(item, progress));
-  const items = phase.items.filter(e => !exerciseSolved(e, progress));
+  const items = phase.items.filter(e => !exerciseAttempted(e, progress));
   return { kind: 'phase', lesson, phase, items, marker: phase.marker };
 }
 
@@ -105,21 +105,16 @@ export function wordSkill(id, progress, cards) {
 export function makeRound(id, items, title) {
   return {
     id, title, items,
-    queue: items.map((exercise) => ({ exercise, retry: false })),
+    queue: items.map((exercise) => ({ exercise })),
     index: 0,
     results: new Map(),
   };
 }
 
 export function recordAnswer(round, correct, helped, submitted) {
-  const { exercise, retry } = round.queue[round.index];
-  if (retry) {
-    round.results.get(exercise.id).recalled = correct;
-    return;
-  }
+  const { exercise } = round.queue[round.index];
   const status = helped ? 'supported' : correct ? 'correct' : 'incorrect';
   round.results.set(exercise.id, { exercise, status, submitted });
-  if (status !== 'correct' && round.action?.kind !== 'review') round.queue.push({ exercise, retry: true });
 }
 
 export function calculateScore(round) {
@@ -138,12 +133,5 @@ export async function refreshDailyPlan(db, day, course, progress) {
 }
 
 export function recordPlanAnswer(plan, correct) {
-  const part = pathRounds(plan).find(round => !round.done);
-  if (plan.rounds && part && !correct && !part.retry) {
-    const id = part.ids[part.answered];
-    const last = plan.rounds.at(-1);
-    if (last.retry && last.ids.length < ROUND_SIZE) last.ids.push(id);
-    else plan.rounds.push({ids:[id],retry:true});
-  }
   plan.answers.push(correct);
 }
