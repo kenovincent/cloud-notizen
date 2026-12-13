@@ -205,6 +205,8 @@ function labView(){
   plan.rounds??=pathRounds(plan).map(({ids,retry})=>({ids,retry}));
   const queued=new Set(pathRounds(plan).flatMap(r=>r.ids.slice(r.answered)));
   const extra=due.filter(e=>!queued.has(e.id)).map(e=>e.id);
+  const tail=pathRounds(plan).at(-1);
+  if(tail && !tail.retry && !tail.answered) tail.ids.push(...extra.splice(0,8-tail.ids.length));
   for(let i=0;i<extra.length;i+=8)plan.rounds.push({ids:extra.slice(i,i+8),retry:false});
  }
  const blocks=plan?pathRounds(plan):[],open=blocks.find(b=>!b.done);

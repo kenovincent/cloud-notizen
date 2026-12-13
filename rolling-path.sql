@@ -1,7 +1,7 @@
 begin;
 alter table public.trainer_paths add column if not exists rounds jsonb;
 
--- Round boundaries are permanent once a plan is expanded.
+-- Keep started rounds stable and pack adjacent, untouched rounds of the same kind.
 create or replace function public.refresh_trainer_path(p_day date,p_anchor text,p_active text[])
 returns public.trainer_paths language plpgsql security definer set search_path='' as $$
 declare
@@ -10,6 +10,12 @@ declare
  blocks jsonb;
  tasks text[];
  k integer;
+ packed jsonb := '[]';
+ block jsonb;
+ id_value jsonb;
+ block_offset integer := 0;
+ tail_size integer := 8;
+ tail_retry boolean;
 begin
  if learner is null or p_day is distinct from (now() at time zone 'Europe/Berlin')::date then raise exception 'Day changed'; end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(learner::text,0));
@@ -47,6 +53,24 @@ begin
  for i in 1..coalesce(cardinality(tasks),0) by 8 loop
    blocks := blocks || jsonb_build_array(jsonb_build_object('ids',tasks[i:i+7],'retry',false));
  end loop;
+ for block in select value from jsonb_array_elements(blocks) loop
+   if block_offset < jsonb_array_length(plan.answers) then
+     packed := packed || jsonb_build_array(block);
+     tail_size := 8;
+   else
+     for id_value in select value from jsonb_array_elements(block->'ids') loop
+       if tail_size = 8 or tail_retry is distinct from (block->>'retry')::boolean then
+         packed := packed || jsonb_build_array(jsonb_build_object('ids','[]'::jsonb,'retry',block->'retry'));
+         tail_size := 0;
+         tail_retry := (block->>'retry')::boolean;
+       end if;
+       packed := jsonb_set(packed,'{-1,ids}',(packed->-1->'ids') || jsonb_build_array(id_value));
+       tail_size := tail_size + 1;
+     end loop;
+   end if;
+   block_offset := block_offset + jsonb_array_length(block->'ids');
+ end loop;
+ blocks := packed;
  if plan.rounds is distinct from blocks then
    update public.trainer_paths set rounds=blocks where owner_id=learner and day=p_day returning * into plan;
  end if;
