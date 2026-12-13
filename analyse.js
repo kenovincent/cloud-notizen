@@ -1,13 +1,13 @@
-import * as C from './course.js?v=cms1';
+import * as C from './course.js?v=registry1';
 import {recordPlanAnswer,buildCourse,skillId,pathRounds,dailyItems,phaseComplete} from './practice.js?v=fsrs-only';
 import {projectUrl,publishableKey} from './trainer-config.js';
 
 const course=C.path;
 const pathIds = new Set(course.flatMap(lesson => lesson.phases.flatMap(phase => phase.items.map(item => item.id))));
-const types={read:'Lesen und Verstehen',produce:'Selbst formulieren',speak:'Nachsprechen',story:'Hördialog',dialogue:'Mini-Dialog',match:'Zuordnung',puzzle:'Satzbau',listen:'Hören (Altbestand)'};
-const type=e=>types[e.mode??'read'];
+const types=Object.fromEntries(Object.values(registry).map(d=>[d.id,d.label]));
+const type=e=>spec(e)?.label??e.mode;
 const catalog=new Map(C.allExercises.map(e=>[e.id,e]));
-const active=C.allExercises.filter(e=>e.mode!=='listen');
+const active=C.allExercises.filter(runnable);
 const bySkill=new Map();
 for(const e of active){const id=skillId(e);if(!bySkill.has(id))bySkill.set(id,[]);bySkill.get(id).push(e)}
 const view=document.querySelector('#view'),status=document.querySelector('#status');
@@ -37,7 +37,7 @@ function lessonView(){
    el('code',phase.marker,group);
    for(const [index,e] of phase.items.entries()){
     const item=details(group,(index+1)+'. '+name(e.id));
-    const prompt=e.prompt??e.scene?.cue??(e.mode==='speak'?'Sag „'+e.pair.lb+'“.':e.pair[e.target==='lb'?'de':'lb']);
+    const prompt=presentation(e).prompt;
     const answers=e.arabicTargets??(e.solution?[e.solution]:[e.pair[e.target],...(e.pair[e.target+'Alt']??[])]);
     table(item,['Feld','Wert'],[
      ['ID',e.id],['Aufgabenstellung',prompt],['Ziel / Varianten',answers.join(' · ')],
@@ -370,7 +370,7 @@ async function connect(){
 connect().catch(()=>{status.textContent='Lernkonten derzeit nicht erreichbar.'});
 
 import {createPronunciation} from './pronunciation.js?v=cms1';
-import {mountActivity} from './activity-controls.js?v=wortpaare';
+import {spec, runnable, presentation, registry, available} from './exercise-types.js?v=1';
 function installStudio(client){
  const entry=el('button','Inhalte bearbeiten',shared);entry.className='studioEntry';entry.hidden=true;
  const css=el('style',null,document.head);css.textContent=`
@@ -379,7 +379,7 @@ function installStudio(client){
  const kinds={course:'Kurse',station:'Stationen',phase:'Lektionen',task:'Aufgaben',word:'Vokabeln',rule:'Grammatik',clip:'Audio'};
  const singular={course:'Kurs',station:'Station',phase:'Lektion',task:'Aufgabe',word:'Vokabel',rule:'Regel',clip:'Audio'};
  const parents={station:'course',phase:'station',task:'phase'};
- const modes=Object.entries(types).filter(([id])=>id!=='listen');
+ const modes=available.map(d=>[d.id,d.label+(d.status==='experimental'?' (Test)':'')]);
  const copy=structuredClone, rows=C.rows;
  let state,doc,page='station',parent='',panel,msg,busy=false,dirty=false,rec,undo=[],generation=0;
  const player=createPronunciation(t=>{if(msg&&t)msg.textContent=t},id=>doc?.['clip/'+id],()=>client);
@@ -416,7 +416,7 @@ function installStudio(client){
  function list(){header();let pk=parents[page];if(parent&&!doc[pk+'/'+parent])parent='';const bar=line(panel);
  if(pk)choose(bar,[['','Alle '+kinds[pk]],...rows(doc,pk).map(x=>[x.id,nameOf(x)])],parent,v=>{parent=v;list()},kinds[pk]);
  const q=el('input',null,bar);q.placeholder='Suchen …';q.type='search';q.setAttribute('aria-label','Inhalte durchsuchen');
- button(bar,'+ '+singular[page],()=>form({kind:page,id:(page==='phase'?'unit-':'item-')+crypto.randomUUID().replaceAll('-','').replace(/[0-9]/g,n=>'ghijklmnop'[Number(n)])+(page==='phase'?':lb':page==='task'?':de':''),parent:pk?(parent||rows(doc,pk)[0]?.id||''):undefined,rank:rows(doc,page).reduce((n,x)=>Math.max(n,x.rank??0),0)+1,...(page==='task'?{mode:'read',pair:{words:[],rules:[]}}:{})}),'primary');
+button(bar,'+ '+singular[page],()=>form({kind:page,id:(page==='phase'?'unit-':'item-')+crypto.randomUUID().replaceAll('-','').replace(/[0-9]/g,n=>'ghijklmnop'[Number(n)])+(page==='phase'?':lb':page==='task'?':'+available[0].target:''),parent:pk?(parent||rows(doc,pk)[0]?.id||''):undefined,rank:rows(doc,page).reduce((n,x)=>Math.max(n,x.rank??0),0)+1,...(page==='task'?{mode:available[0].id,pair:{words:[],rules:[]}}:{})}),'primary');
  const listBox=el('div',null,panel);
  async function move(x,other){if(!other)return;const d=copy(doc),siblings=rows(d,page,x.parent);let i=siblings.findIndex(v=>v.id===x.id),j=siblings.findIndex(v=>v.id===other.id);[siblings[i],siblings[j]]=[siblings[j],siblings[i]];siblings.forEach((v,n)=>v.rank=n);await change(d)}
  function draw(){listBox.replaceChildren();const all=rows(doc,page,parent||undefined);for(const x of all){if(![nameOf(x),x.id,x.pair?.lb,x.pair?.de].join(' ').toLowerCase().includes(q.value.toLowerCase()))continue;
@@ -448,15 +448,15 @@ function installStudio(client){
  if(kind==='rule'){input(x,'text','Erklärung',true);input(x,'example','Beispiel');audioSequence(x,'audios',true)}
  if(kind==='task'){
  const p=x.pair;
- if(existing)el('h3',types[x.mode],fields);else choose(field('Aufgabentyp'),modes,x.mode,v=>{x.mode=v;x.id=x.id.split(':')[0]+(['read','match','story'].includes(v)?':de':':lb');delete x.prompt;delete x.scene;delete x.solution;form(x,true)},'Aufgabentyp');
+if(existing)el('h3',types[x.mode],fields);else choose(field('Aufgabentyp'),modes,x.mode,v=>{x.mode=v;x.id=x.id.split(':')[0]+':'+spec(v).target;for(const k of ['prompt','scene','solution','tokens','members','choices','turns','arabicTargets'])delete x[k];form(x,true)},'Aufgabentyp');
  input(p,'lb','Libanesisch');input(p,'de','Deutsch');input(p,'context','Hinweis (optional)');
- if(['speak','produce'].includes(x.mode))input(x,'arabicTargets','Arabische Spracherkennung · Varianten mit | trennen',true,true);
- if(x.mode==='read')input(p,'deAlt','Weitere deutsche Lösungen · mit | trennen',false,true);
- if(x.mode==='dialogue'){x.scene??={};input(x.scene,'title','Szene');input(x.scene,'spoken','Gesprochener Satz');pick(x.scene,'clip','clip','Dialogaufnahme');input(x.scene,'cue','Arbeitsauftrag');input(p,'lbAlt','Weitere Antworten · mit | trennen',false,true)}
- if(x.mode==='story'){input(x,'prompt','Verständnisfrage');input(x,'choices','Antworten · richtige zuerst · mit | trennen',false,true);audioSequence(x,'turns',false)}
- if(x.mode==='match')input(x,'prompt','Arbeitsauftrag');
- if(x.mode!=='match')pick(p,'clip','clip','Aussprache');
- many(p,'words','word',x.mode==='match'?'Wortpaare':'Vokabeln');many(p,'rules','rule','Grammatik');
+ spec(x).fields(x,p,{input,pick,audioSequence});
+
+
+
+
+if(!spec(x).pairs)pick(p,'clip','clip','Aussprache');
+many(p,'words','word',spec(x).pairs?'Wortpaare':'Vokabeln');many(p,'rules','rule','Grammatik');
  if(existing)el('small','Bei einem anderen Lernziel eine neue Aufgabe anlegen. Diese ID behält ihren FSRS-Stand.',fields);
  }
  let file;
@@ -476,10 +476,10 @@ function installStudio(client){
  button(bar,'Entwurf speichern',async()=>{
  if(rec?.state==='recording')throw Error('Aufnahme zuerst stoppen.');
  if(kind==='task'){
- const p=x.pair;p.id??=x.id.split(':')[0];p.rules??=[];x.target=['read','match','story'].includes(x.mode)?'de':'lb';
- if(x.mode==='match'){x.prompt||='Welche Wörter gehören zusammen?';x.members=p.words.map(w=>x.members?.find(m=>m.words[0]===w)??{lb:doc['word/'+w].lb,words:[w]});x.solution=x.members.map(m=>m.lb+' – '+doc['word/'+m.words[0]].de).join(' · ')}
- if(x.mode==='puzzle'){x.prompt=p.de;x.tokens=p.lb.toLowerCase().replace(/[.!?]/g,'').trim().split(/\s+/)}
- if(x.mode==='story'){x.choices??=[];x.solution=x.choices[0]}
+const p=x.pair;p.id??=x.id.split(':')[0];p.rules??=[];x.target=spec(x).target;
+ spec(x).prepare(x,p,doc);
+
+
  }
  if(kind==='clip'&&file){
  if(file.size>5242880||!file.size)throw Error('Dateigröße prüfen.');
@@ -488,7 +488,7 @@ function installStudio(client){
  const path=crypto.randomUUID()+'.'+ext;const {error}=await client.storage.from('course-audio').upload(path,new Blob([file],{type:mime}),{contentType:mime,cacheControl:'31536000'});if(error)throw error;x.file=path;delete x.builtin;
  }
  const d=copy(doc);d[k]=x;
- if(kind==='word'&&existing)for(const task of rows(d,'task').filter(t=>t.mode==='match'&&t.pair.words.includes(x.id))){for(const m of task.members)if(m.words[0]===x.id&&x.lb!==existing.lb)m.lb=x.lb;task.solution=task.members.map(m=>m.lb+' – '+d['word/'+m.words[0]].de).join(' · ')}
+if(kind==='word'&&existing)for(const task of rows(d,'task').filter(t=>spec(t)?.pairs&&t.pair.words.includes(x.id))){for(const m of task.members)if(m.words[0]===x.id&&x.lb!==existing.lb)m.lb=x.lb;task.solution=task.members.map(m=>m.lb+' – '+d['word/'+m.words[0]].de).join(' · ')}
  if(!['task','word'].includes(kind)&&!x.title)throw Error('Titel eingeben.');
  const before=new Set(C.validate(doc));const issues=C.validate(d).filter(t=>!t.endsWith('Inhalt fehlt')&&!before.has(t));if(issues.length)throw Error(issues.join(' · '));
  await change(d,()=>{parent=x.parent??'';page=kind;list()})
@@ -497,22 +497,23 @@ function installStudio(client){
  }
  function preview(t){
  clear('Aufgabenvorschau');notice(nameOf(doc['phase/'+t.parent])+' · '+types[t.mode]);const p=t.pair;
- el('h3',t.prompt||t.scene?.cue||(t.mode==='speak'?'Sag „'+p.lb+'“':t.target==='lb'?p.de:p.lb),panel);if(p.context)el('p',p.context,panel);
- const audio=t.turns??t.scene?.clip??p.clip;if(audio)button(panel,'▶ Anhören',()=>play(audio));
+ const view=presentation(t);el('h3',view.prompt,panel);if(view.context)el('p',view.context,panel);
+const audio=spec(t).audio(t,false);if(audio)button(panel,'▶ Anhören',()=>play(audio));
  const area=el('div',null,panel),result=el('p','',panel),bar=line(panel);area.className='demo';
- const grade=ok=>result.textContent=ok?'Richtig ✓':'Lösung · '+(t.solution??p[t.target]);
- if(['match','story','puzzle'].includes(t.mode)){
+const grade=ok=>result.textContent=ok?'Richtig ✓':'Lösung · '+spec(t).solution(t);
+ if(spec(t).input==='tiles'){
  const words=Object.fromEntries(rows(doc,'word').map(w=>[w.id,[w.lb,w.de]]));let ok=false;
- mountActivity(area,t,words,(value,correct)=>{ok=correct;result.textContent=value});button(bar,'Prüfen',()=>grade(ok),'primary');
- }else if(['speak','produce'].includes(t.mode)){
+spec(t).mount(area,t,words,(value,correct)=>{ok=correct;result.textContent=value});button(bar,'Prüfen',()=>grade(spec(t).check(t,result.textContent,C,ok)),'primary');
+ }else if(spec(t).input==='speech'){
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(Speech)button(bar,'Einsprechen',()=>{player.stop();const r=new Speech();r.lang='ar-LB';r.maxAlternatives=5;r.onresult=e=>grade(Array.from(e.results[0]).some(a=>C.matchesSpeech(t,a.transcript)));r.onerror=()=>notice('Keine Spracherkennung verfügbar.',true);r.start()});
- const n=el('input',null,area);n.placeholder='Arabisches Transkript';button(bar,'Prüfen',()=>grade(C.matchesSpeech(t,n.value)));
- }else{const n=el('input',null,area);n.placeholder='Antwort';button(bar,'Prüfen',()=>grade(C.isCorrect(t,n.value)),'primary')}
+if(Speech)button(bar,'Einsprechen',()=>{player.stop();const r=new Speech();r.lang='ar-LB';r.maxAlternatives=5;r.onresult=e=>grade(Array.from(e.results[0]).some(a=>spec(t).check(t,a.transcript,C)));r.onerror=()=>notice('Keine Spracherkennung verfügbar.',true);r.start()});
+const n=el('input',null,area);n.placeholder='Arabisches Transkript';button(bar,'Prüfen',()=>grade(spec(t).check(t,n.value,C)));
+}else{const n=el('input',null,area);n.placeholder='Antwort';button(bar,'Prüfen',()=>grade(spec(t).check(t,n.value,C)),'primary')}
  button(bar,'Lösung',()=>grade(false));button(bar,'Bearbeiten',()=>form(copy(t)));button(bar,'Zurück',list);
  }
  function trash(){clear('Papierkorb');button(panel,'Zurück',list);const gone=Object.keys(state.live).filter(k=>!doc[k]);notice('Im Entwurf entfernt · '+gone.length+' Einträge. Ältere Inhalte findest du unter Versionen.');for(const k of gone)button(panel,'Wiederherstellen · '+title(state.live[k]),()=>change({...doc,[k]:state.live[k]},trash))}
- function review(){clear('Entwurf prüfen');const changes=diff(),errors=C.validate(doc);
+function review(){clear('Entwurf prüfen');const changes=diff(),errors=C.validate(doc);
+ for(const t of rows(doc,'task'))if(!runnable(t)||spec(t).status==='deprecated'&&state.live['task/'+t.id]?.mode!==t.mode)errors.push(t.id+' · Typ nicht für Veröffentlichung freigegeben');
  button(panel,'Zurück',list);notice(errors.length?errors.join(' · '):changes.length+' Änderungen · '+rows(doc,'task').length+' Aufgaben · Prüfung bestanden',!!errors.length);
  for(const k of changes){const x=doc[k]??state.live[k],d=details(panel,(!doc[k]?'− Entfernt':!state.live[k]?'+ Neu':'Bearbeitet')+' · '+singular[x.kind]+' · '+title(x));
  for(const [t,v] of [['Bisher',state.live[k]],['Entwurf',doc[k]]])if(v){el('strong',t,d);el('pre',JSON.stringify(v,null,2),d)}
